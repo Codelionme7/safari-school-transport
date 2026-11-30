@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    name: Lint, Typecheck, Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Build
+        run: pnpm build
+
+      - name: Unit & integration tests
+        run: pnpm test:all
+
+      - name: Static config healthcheck
+        run: pnpm --filter @repo/healthcheck exec tsx src/cli.ts --mode=static --env-file ../../.env.example
+
+      - name: Synthetic telemetry dry-run
+        run: pnpm telemetry:dry-run
+
+      - name: Validate Docker Compose manifest
+        run: docker compose config --quiet
+
+  db-integration:
+    name: PostgreSQL + PostGIS RLS & Retention Integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4-alpine
+        env:
+          POSTGRES_USER: safari
+          POSTGRES_PASSWORD: safari_dev_pg_pass
+          POSTGRES_DB: safari_transport
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U safari -d safari_transport"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare .env for DB integration
+        run: cp .env.example .env
+
+      - name: Run database migrations
+        run: pnpm db:migrate
+
+      - name: Run PostgreSQL RLS & retention integration tests
+        env:
+          REQUIRE_DB_TESTS: 'true'
+        run: pnpm test:db

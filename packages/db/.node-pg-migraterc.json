@@ -1,0 +1,6 @@
+{
+  "migrations-dir": "migrations",
+  "migrations-table": "pgmigrations",
+  "database-url-var": "DATABASE_URL",
+  "check-order": true
+}

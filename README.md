@@ -1,0 +1,175 @@
+# Safari School Transport
+
+Multi-tenant school bus safety, student boarding verification, and real-time GPS telemetry backend built as a TypeScript / Node.js monorepo (`pnpm` workspaces + Turborepo).
+
+## Architecture (Steps 1–2: Foundation + Multi-Tenant PostGIS Database)
+
+```text
+.
+├── apps/                       # Future microservices & workers (bounded slices)
+├── packages/
+│   ├── types/                  # @repo/types  — Shared Zod schemas, branded IDs, MQTT topic helpers
+│   ├── errors/                 # @repo/errors — Typed domain errors, HTTP envelopes & guards
+│   ├── config/                 # @repo/config — Fail-fast Zod env validation & redacted snapshots
+│   ├── logger/                 # @repo/logger — Structured JSON Pino logger + PII/secret redaction
+│   └── db/                     # @repo/db     — Postgres+PostGIS migrations, RLS wrappers & retention
+├── tools/
+│   ├── telemetry-generator/    # @repo/telemetry-generator — Synthetic fleet MQTT/dry-run simulator
+│   ├── healthcheck/            # @repo/healthcheck — Live & static Postgres/Redis/MQTT probes
+│   └── retention-worker/       # @repo/retention-worker — 30-day purge & data-subject anonymization CLI
+├── tests/
+│   └── integration/            # Cross-package & PostgreSQL RLS integration test suite
+├── infra/
+│   ├── postgres/init/          # PostGIS & extension bootstrap SQL
+│   └── mosquitto/              # Mosquitto MQTT broker config
+├── docker-compose.yml          # PostgreSQL 16 + PostGIS, Redis 7.4, Eclipse Mosquitto 2.0
+└── .env.example                # Documented environment variable contract
+```
+
+## Prerequisites
+
+- **Node.js**: `>=20.11.0` (LTS v22+ / v26 supported)
+- **pnpm**: `>=9.0.0` (`corepack enable && corepack prepare pnpm@9.15.4 --activate`)
+- **Docker & Docker Compose v2**: for local PostgreSQL + PostGIS, Redis, and Mosquitto
+
+## Connecting to GitHub (`Codelionme7/safari-school-transport`)
+
+If initializing from a local workspace before pushing to your repository:
+
+```bash
+git init -b main
+git remote add origin https://github.com/Codelionme7/safari-school-transport.git
+git add .
+git commit -m "chore: bootstrap step 1 monorepo foundation"
+git push -u origin main
+```
+
+Or if cloning an existing branch first, copy these files in or merge cleanly into `main`.
+
+## GitHub Codespaces (Recommended)
+
+This repository includes a preconfigured [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) with **Node.js 22**, **pnpm 9.15.4**, **Docker-in-Docker (Compose v2)**, and **GitHub CLI**.
+
+When opened in Codespaces:
+- `.devcontainer/post-create.sh` automatically activates `pnpm@9.15.4`, creates `.env` from `.env.example` if missing, and runs `pnpm install`.
+- Start all local infrastructure and run the full verification suite:
+
+  ```bash
+  pnpm verify
+  pnpm infra:up
+  pnpm db:migrate
+  REQUIRE_DB_TESTS=true pnpm test:db
+  pnpm healthcheck
+  pnpm telemetry:dry-run
+  ```
+
+## Quick Start
+
+1. **Create your local environment file**:
+
+   ```bash
+   cp .env.example .env
+   ```
+
+   > All secrets in `.env.example` are development-only placeholders. `@repo/config` fails fast on missing variables and blocks `mock` providers or placeholder secrets when `NODE_ENV=production` or `NODE_ENV=staging`.
+
+2. **Install workspace dependencies**:
+
+   ```bash
+   pnpm install
+   ```
+
+3. **Start local infrastructure (PostgreSQL 16 + PostGIS, Redis, Mosquitto)**:
+
+   ```bash
+   pnpm infra:up
+   ```
+
+4. **Verify infrastructure & configuration healthcheck**:
+
+   ```bash
+   pnpm healthcheck
+   ```
+
+   To verify configuration validation without live containers:
+
+   ```bash
+   pnpm healthcheck:static
+   ```
+
+5. **Run the full verification pipeline** (lint, format check, typecheck, build, unit + integration tests):
+
+   ```bash
+   pnpm verify
+   ```
+
+## Synthetic Telemetry Generator
+
+Generate strictly validated synthetic bus telemetry (`synthetic: true`, zero real PII):
+
+- **Dry-run (logs structured JSON without an MQTT broker)**:
+
+  ```bash
+  pnpm telemetry:dry-run
+  ```
+
+- **Publish to local Mosquitto broker**:
+
+  ```bash
+  pnpm telemetry:generate -- --buses 5 --ticks 20 --interval-ms 1000 --anomaly-rate 0.1
+  ```
+
+  Supported flags: `--buses`, `--interval-ms`, `--ticks` (`0` for continuous), `--seed`, `--anomaly-rate`, `--tenant-id`, `--dry-run`, `--help`.
+
+## Shared Package Contracts
+
+| Package | Responsibility |
+| --- | --- |
+| `@repo/types` | Zod schemas & types for tenant context, telemetry events, safety alerts, boarding events, geofences, notifications, health checks, and MQTT topic build/parse helpers. |
+| `@repo/errors` | `AppError` hierarchy (`ConfigValidationError`, `ValidationError`, `TenantIsolationError`, `TelemetryValidationError`, `DependencyUnavailableError`, etc.) with safe JSON/HTTP serialization. |
+| `@repo/config` | `loadConfig` / `parseConfig` with strict URL/secret/pool validation, production safety guardrails, deep-frozen `AppConfig`, and `getRedactedConfigSnapshot`. |
+| `@repo/logger` | `createLogger` using Pino with `AsyncLocalStorage` tenant/correlation propagation and automatic redaction of PII (`email`, `phone`, `studentName`, `guardianPhone`, etc.), JWTs, Bearer tokens, and DB credentials. |
+| `@repo/db` | PostgreSQL 16 + PostGIS SQL migrations (`node-pg-migrate`), `safari_app` (`NOBYPASSRLS`) transaction wrappers (`withTenantContext` / `withPlatformAdminContext`), monthly partitioned telemetry, 30-day retention aggregation/purge, and data-subject anonymization. |
+
+## Database Migrations, RLS & Retention (Step 2)
+
+1. **Apply migrations** (after `pnpm infra:up`):
+
+   ```bash
+   pnpm db:migrate
+   ```
+
+2. **Run PostgreSQL RLS & retention integration tests**:
+
+   ```bash
+   pnpm test:db
+   ```
+
+   Set `REQUIRE_DB_TESTS=true` in CI so the suite fails if Postgres is unreachable.
+
+3. **Run the 30-day retention & purge job**:
+
+   ```bash
+   pnpm retention:dry-run
+   pnpm retention:run
+   ```
+
+4. **Run data-subject anonymization**:
+
+   ```bash
+   pnpm privacy:anonymize -- --school-id <uuid> --subject-type STUDENT --subject-id <uuid> --actor-id <uuid> --reason "Guardian deletion request"
+   ```
+
+## Common Scripts
+
+| Script | Description |
+| --- | --- |
+| `pnpm lint` | Run ESLint across all packages, tools, and tests |
+| `pnpm format:check` | Check Prettier formatting |
+| `pnpm typecheck` | Run strict TypeScript typechecking via Turborepo |
+| `pnpm build` | Build ESM + `.d.ts` outputs for all workspace packages |
+| `pnpm test` | Run unit tests across all workspace packages |
+| `pnpm test:integration` | Run cross-package integration tests |
+| `pnpm verify` | Run lint + format:check + typecheck + build + all tests |
+| `pnpm healthcheck` | Validate `.env` and probe Postgres+PostGIS, Redis, and MQTT |
+| `pnpm infra:up` / `pnpm infra:down` | Start / stop Docker Compose services |

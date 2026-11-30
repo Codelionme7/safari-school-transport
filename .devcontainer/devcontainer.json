@@ -1,0 +1,51 @@
+{
+  "name": "Safari School Transport Backend",
+  "image": "mcr.microsoft.com/devcontainers/typescript-node:1-22-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {
+      "version": "latest",
+      "dockerDashComposeVersion": "v2"
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "4gb",
+    "storage": "16gb"
+  },
+  "forwardPorts": [3000, 5432, 6379, 1883, 9001],
+  "portsAttributes": {
+    "3000": {
+      "label": "Backend API"
+    },
+    "5432": {
+      "label": "PostgreSQL + PostGIS"
+    },
+    "6379": {
+      "label": "Redis"
+    },
+    "1883": {
+      "label": "Mosquitto MQTT"
+    },
+    "9001": {
+      "label": "Mosquitto WebSockets"
+    }
+  },
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  "remoteUser": "node",
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "dbaeumer.vscode-eslint",
+        "esbenp.prettier-vscode",
+        "ms-azuretools.vscode-docker",
+        "vitest.explorer"
+      ],
+      "settings": {
+        "editor.defaultFormatter": "esbenp.prettier-vscode",
+        "editor.formatOnSave": true,
+        "files.eol": "\n"
+      }
+    }
+  }
+}

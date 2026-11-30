@@ -1,0 +1,28 @@
+import { resolve } from 'node:path';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({
+  resolve: {
+    alias: {
+      '@repo/types': resolve(import.meta.dirname, 'packages/types/src/index.ts'),
+      '@repo/errors': resolve(import.meta.dirname, 'packages/errors/src/index.ts'),
+      '@repo/config': resolve(import.meta.dirname, 'packages/config/src/index.ts'),
+      '@repo/db': resolve(import.meta.dirname, 'packages/db/src/index.ts'),
+      '@repo/logger': resolve(import.meta.dirname, 'packages/logger/src/index.ts'),
+      '@repo/telemetry-generator': resolve(
+        import.meta.dirname,
+        'tools/telemetry-generator/src/index.ts',
+      ),
+      '@repo/healthcheck': resolve(import.meta.dirname, 'tools/healthcheck/src/index.ts'),
+      '@repo/retention-worker': resolve(
+        import.meta.dirname,
+        'tools/retention-worker/src/index.ts',
+      ),
+    },
+  },
+  test: {
+    environment: 'node',
+    include: ['tests/integration/**/*.test.ts'],
+    testTimeout: 15000,
+  },
+});

@@ -1,0 +1,55 @@
+{
+  "name": "safari-school-transport",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Multi-tenant school bus safety and real-time telemetry backend",
+  "type": "module",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": ">=20.11.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "turbo run test",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "test:db": "vitest run --config vitest.integration.config.ts tests/integration/db-rls-retention.integration.test.ts",
+    "test:all": "pnpm test && pnpm test:integration",
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm build && pnpm test:all",
+    "clean": "turbo run clean && rm -rf .turbo node_modules/.cache",
+    "db:migrate": "pnpm --filter @repo/db exec tsx src/migrate-cli.ts",
+    "db:migrate:down": "pnpm --filter @repo/db migrate:down",
+    "retention:run": "pnpm --filter @repo/retention-worker exec tsx src/cli.ts retention",
+    "retention:dry-run": "pnpm --filter @repo/retention-worker exec tsx src/cli.ts retention --dry-run",
+    "privacy:anonymize": "pnpm --filter @repo/retention-worker exec tsx src/cli.ts anonymize",
+    "healthcheck": "pnpm --filter @repo/healthcheck exec tsx src/cli.ts --mode=live",
+    "healthcheck:static": "pnpm --filter @repo/healthcheck exec tsx src/cli.ts --mode=static",
+    "telemetry:generate": "pnpm --filter @repo/telemetry-generator exec tsx src/cli.ts",
+    "telemetry:dry-run": "pnpm --filter @repo/telemetry-generator exec tsx src/cli.ts --dry-run --ticks 5 --interval-ms 100",
+    "infra:up": "docker compose up -d --wait",
+    "infra:down": "docker compose down",
+    "infra:logs": "docker compose logs -f"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.17.0",
+    "@types/node": "^22.10.2",
+    "@vitest/coverage-v8": "^2.1.8",
+    "eslint": "^9.17.0",
+    "eslint-config-prettier": "^9.1.0",
+    "globals": "^15.14.0",
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.2",
+    "turbo": "^2.3.3",
+    "typescript": "^5.7.2",
+    "typescript-eslint": "^8.18.1",
+    "vitest": "^2.1.8"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  }
+}

@@ -4,3 +4,4 @@ export * from './telemetry.js';
 export * from './safety.js';
 export * from './notifications.js';
 export * from './health.js';
+export * from './auth.js';

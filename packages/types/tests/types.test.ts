@@ -3,9 +3,12 @@ import {
   BoardingEventSchema,
   ConsentStatusSchema,
   DbUserRoleSchema,
+  DriverHudViewSchema,
   E164PhoneSchema,
   GeoJsonPolygonSchema,
   HealthCheckResponseSchema,
+  ParentChildTripViewSchema,
+  PlatformHealthMetricsResponseSchema,
   SafetyAlertSchema,
   TelemetryBatchSchema,
   TelemetryEventSchema,
@@ -192,5 +195,45 @@ describe('@repo/types safety, boarding, and health contracts', () => {
       'PLATFORM_ADMIN',
     ]);
     expect(ConsentStatusSchema.options).toEqual(['PENDING', 'GRANTED', 'REVOKED']);
+
+    // Strict privacy DTO schemas reject unexpected extra PII fields
+    expect(
+      ParentChildTripViewSchema.safeParse({
+        studentId: STUDENT_ID,
+        studentDisplayName: 'Child A',
+        tripId: TRIP_ID,
+        tripStatus: 'IN_PROGRESS',
+        assignedStop: { stopId: EVENT_ID, stopName: 'Stop 1', sequenceOrder: 1 },
+        relativeEtaMinutes: 6,
+        boardingStatus: 'BOARDED',
+        lastUpdatedAt: '2026-01-15T07:31:00.000Z',
+        siblingHomeAddress: '123 Secret St',
+      }).success,
+    ).toBe(false);
+
+    expect(
+      DriverHudViewSchema.safeParse({
+        tripId: TRIP_ID,
+        tripStatus: 'IN_PROGRESS',
+        vehicle: { busId: BUS_ID, registrationNumber: 'KAA-1', fleetCode: 'B1', capacity: 40 },
+        route: { routeId: EVENT_ID, routeName: 'North', direction: 'MORNING' },
+        nextStop: null,
+        upcomingStops: [],
+        studentNames: ['Leaked Child'],
+      }).success,
+    ).toBe(false);
+
+    expect(
+      PlatformHealthMetricsResponseSchema.safeParse({
+        generatedAt: '2026-01-15T07:31:00.000Z',
+        activeSchoolsCount: 3,
+        activeBusesCount: 18,
+        tripsInProgressCount: 5,
+        telemetryPointsLast24h: 12000,
+        overspeedEventsLast7d: 2,
+        panicEventsLast7d: 0,
+        avgFleetSpeedKmhLast7d: 38.4,
+      }).success,
+    ).toBe(true);
   });
 });

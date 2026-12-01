@@ -534,6 +534,7 @@ export async function anonymizeDataSubject(
          phone_e164 = NULL,
          full_name = $3,
          external_auth_id = NULL,
+         password_hash = NULL,
          is_active = false,
          anonymized_at = COALESCE(anonymized_at, now()),
          updated_at = now()

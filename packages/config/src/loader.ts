@@ -139,6 +139,15 @@ function toAppConfig(raw: RawEnv): AppConfig {
     healthcheck: {
       timeoutMs: raw.HEALTHCHECK_TIMEOUT_MS,
     },
+    api: {
+      corsAllowedOrigins: raw.CORS_ALLOWED_ORIGINS.split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+      jwtAccessTtlSeconds: raw.JWT_ACCESS_TTL_SECONDS,
+      jwtRefreshTtlDays: raw.JWT_REFRESH_TTL_DAYS,
+      rateLimitMaxPerMinute: raw.RATE_LIMIT_MAX_PER_MINUTE,
+      authRateLimitMaxPerMinute: raw.AUTH_RATE_LIMIT_MAX_PER_MINUTE,
+    },
   });
 }
 
@@ -252,5 +261,6 @@ export function getRedactedConfigSnapshot(config: AppConfig): Record<string, unk
     },
     telemetry: config.telemetry,
     healthcheck: config.healthcheck,
+    api: config.api,
   };
 }

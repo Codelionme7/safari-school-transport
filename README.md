@@ -2,23 +2,25 @@
 
 Multi-tenant school bus safety, student boarding verification, and real-time GPS telemetry backend built as a TypeScript / Node.js monorepo (`pnpm` workspaces + Turborepo).
 
-## Architecture (Steps 1–2: Foundation + Multi-Tenant PostGIS Database)
+## Architecture (Steps 1–3: Foundation, Multi-Tenant PostGIS DB & Fastify API Gateway)
 
 ```text
 .
-├── apps/                       # Future microservices & workers (bounded slices)
+├── apps/
+│   └── api/                    # @repo/api    — Fastify v5 OAuth2/JWT, RBAC & privacy-scoped API Gateway
 ├── packages/
-│   ├── types/                  # @repo/types  — Shared Zod schemas, branded IDs, MQTT topic helpers
+│   ├── types/                  # @repo/types  — Shared Zod schemas, strict DTOs & MQTT topic helpers
 │   ├── errors/                 # @repo/errors — Typed domain errors, HTTP envelopes & guards
 │   ├── config/                 # @repo/config — Fail-fast Zod env validation & redacted snapshots
 │   ├── logger/                 # @repo/logger — Structured JSON Pino logger + PII/secret redaction
-│   └── db/                     # @repo/db     — Postgres+PostGIS migrations, RLS wrappers & retention
+│   ├── db/                     # @repo/db     — Postgres+PostGIS migrations, RLS wrappers & retention
+│   └── auth/                   # @repo/auth   — OAuth2/JWT, refresh rotation & role DTO projectors
 ├── tools/
 │   ├── telemetry-generator/    # @repo/telemetry-generator — Synthetic fleet MQTT/dry-run simulator
 │   ├── healthcheck/            # @repo/healthcheck — Live & static Postgres/Redis/MQTT probes
 │   └── retention-worker/       # @repo/retention-worker — 30-day purge & data-subject anonymization CLI
 ├── tests/
-│   └── integration/            # Cross-package & PostgreSQL RLS integration test suite
+│   └── integration/            # Cross-package, PostgreSQL RLS & Fastify E2E integration suites
 ├── infra/
 │   ├── postgres/init/          # PostGIS & extension bootstrap SQL
 │   └── mosquitto/              # Mosquitto MQTT broker config
@@ -124,13 +126,32 @@ Generate strictly validated synthetic bus telemetry (`synthetic: true`, zero rea
 
 ## Shared Package Contracts
 
-| Package        | Responsibility                                                                                                                                                                                                                                                       |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `@repo/types`  | Zod schemas & types for tenant context, telemetry events, safety alerts, boarding events, geofences, notifications, health checks, and MQTT topic build/parse helpers.                                                                                               |
-| `@repo/errors` | `AppError` hierarchy (`ConfigValidationError`, `ValidationError`, `TenantIsolationError`, `TelemetryValidationError`, `DependencyUnavailableError`, etc.) with safe JSON/HTTP serialization.                                                                         |
-| `@repo/config` | `loadConfig` / `parseConfig` with strict URL/secret/pool validation, production safety guardrails, deep-frozen `AppConfig`, and `getRedactedConfigSnapshot`.                                                                                                         |
-| `@repo/logger` | `createLogger` using Pino with `AsyncLocalStorage` tenant/correlation propagation and automatic redaction of PII (`email`, `phone`, `studentName`, `guardianPhone`, etc.), JWTs, Bearer tokens, and DB credentials.                                                  |
-| `@repo/db`     | PostgreSQL 16 + PostGIS SQL migrations (`node-pg-migrate`), `safari_app` (`NOBYPASSRLS`) transaction wrappers (`withTenantContext` / `withPlatformAdminContext`), monthly partitioned telemetry, 30-day retention aggregation/purge, and data-subject anonymization. |
+| Package        | Responsibility                                                                                                                                                                                                                                                        |
+| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@repo/types`  | Zod schemas & types for tenant context, telemetry events, safety alerts, boarding events, geofences, notifications, health checks, and MQTT topic build/parse helpers.                                                                                                |
+| `@repo/errors` | `AppError` hierarchy (`ConfigValidationError`, `ValidationError`, `TenantIsolationError`, `TelemetryValidationError`, `DependencyUnavailableError`, etc.) with safe JSON/HTTP serialization.                                                                          |
+| `@repo/config` | `loadConfig` / `parseConfig` with strict URL/secret/pool validation, production safety guardrails, deep-frozen `AppConfig`, and `getRedactedConfigSnapshot`.                                                                                                          |
+| `@repo/logger` | `createLogger` using Pino with `AsyncLocalStorage` tenant/correlation propagation and automatic redaction of PII (`email`, `phone`, `studentName`, `guardianPhone`, etc.), JWTs, Bearer tokens, and DB credentials.                                                   |
+| `@repo/db`     | PostgreSQL 16 + PostGIS SQL migrations (`node-pg-migrate`), `safari_app` (`NOBYPASSRLS`) transaction wrappers (`withTenantContext` / `withPlatformAdminContext`), monthly partitioned telemetry, 30-day retention aggregation/purge, and data-subject anonymization.  |
+| `@repo/auth`   | `scrypt` + pepper password hashing, `jose` HS256 short-lived JWT access tokens, refresh token rotation with family replay-theft revocation, JTI denylisting, and strict allowlist DTO projectors (`PARENT`, `DRIVER`, `ATTENDANT`, `SCHOOL_ADMIN`, `PLATFORM_ADMIN`). |
+| `@repo/api`    | Fastify v5 REST API Gateway with RBAC middleware, OWASP security headers, CORS allowlist, Redis/in-memory rate limiting, `x-request-id` correlation, standardized `AppError` envelopes, and audit logging on sensitive reads/mutations.                               |
+
+## API Gateway, Auth & Privacy-Scoped RBAC (Step 3)
+
+Start the Fastify API Gateway locally:
+
+```bash
+pnpm api:dev
+```
+
+Key endpoints:
+
+- `POST /oauth/token` (`grant_type: "password"` | `"refresh_token"`) & `POST /oauth/revoke`
+- `GET /api/v1/parent/children/trips` & `GET /api/v1/parent/children/:studentId/eta` (`PARENT` — consented children relative ETA & assigned stop only)
+- `GET /api/v1/driver/hud` (`DRIVER` — own assigned vehicle & next-stop HUD names/counts only)
+- `GET /api/v1/attendant/trips/:tripId/roster` & `POST /api/v1/attendant/trips/:tripId/boarding-events` (`ATTENDANT` — assigned active/scheduled trip roster & idempotent boarding)
+- `GET /api/v1/admin/fleet`, `GET /api/v1/admin/roster`, `GET /api/v1/admin/audit-logs`, `POST /api/v1/admin/consents` (`SCHOOL_ADMIN`)
+- `GET /api/v1/platform/metrics` (`PLATFORM_ADMIN` — aggregated metrics only; blocked from raw minor PII endpoints)
 
 ## Database Migrations, RLS & Retention (Step 2)
 

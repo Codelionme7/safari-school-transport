@@ -181,6 +181,17 @@ export const RawEnvSchema = z
     TELEMETRY_MAX_SPEED_KMH: z.coerce.number().finite().min(20).max(240).default(120),
     TELEMETRY_OFFLINE_THRESHOLD_SECONDS: intEnvSchema({ min: 15, max: 3600, defaultValue: 90 }),
     HEALTHCHECK_TIMEOUT_MS: intEnvSchema({ min: 250, max: 30000, defaultValue: 3000 }),
+
+    // API Gateway & OAuth2/JWT settings
+    CORS_ALLOWED_ORIGINS: z
+      .string()
+      .trim()
+      .min(1)
+      .default('http://localhost:3000,http://localhost:5173'),
+    JWT_ACCESS_TTL_SECONDS: intEnvSchema({ min: 60, max: 3600, defaultValue: 900 }),
+    JWT_REFRESH_TTL_DAYS: intEnvSchema({ min: 1, max: 90, defaultValue: 14 }),
+    RATE_LIMIT_MAX_PER_MINUTE: intEnvSchema({ min: 10, max: 10000, defaultValue: 120 }),
+    AUTH_RATE_LIMIT_MAX_PER_MINUTE: intEnvSchema({ min: 3, max: 500, defaultValue: 15 }),
   })
   .superRefine((env, ctx) => {
     if (env.DATABASE_POOL_MAX < env.DATABASE_POOL_MIN) {
@@ -204,6 +215,14 @@ export const RawEnvSchema = z
           code: z.ZodIssueCode.custom,
           path: ['PUSH_PROVIDER'],
           message: 'PUSH_PROVIDER="mock" is forbidden in production',
+        });
+      }
+      const origins = env.CORS_ALLOWED_ORIGINS.split(',').map((o) => o.trim());
+      if (origins.includes('*')) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['CORS_ALLOWED_ORIGINS'],
+          message: 'Wildcard "*" CORS origin is forbidden in production',
         });
       }
     }
@@ -289,5 +308,12 @@ export interface AppConfig {
   };
   readonly healthcheck: {
     readonly timeoutMs: number;
+  };
+  readonly api: {
+    readonly corsAllowedOrigins: readonly string[];
+    readonly jwtAccessTtlSeconds: number;
+    readonly jwtRefreshTtlDays: number;
+    readonly rateLimitMaxPerMinute: number;
+    readonly authRateLimitMaxPerMinute: number;
   };
 }

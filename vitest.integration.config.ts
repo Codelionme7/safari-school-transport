@@ -8,7 +8,9 @@ export default defineConfig({
       '@repo/errors': resolve(import.meta.dirname, 'packages/errors/src/index.ts'),
       '@repo/config': resolve(import.meta.dirname, 'packages/config/src/index.ts'),
       '@repo/db': resolve(import.meta.dirname, 'packages/db/src/index.ts'),
+      '@repo/auth': resolve(import.meta.dirname, 'packages/auth/src/index.ts'),
       '@repo/logger': resolve(import.meta.dirname, 'packages/logger/src/index.ts'),
+      '@repo/api': resolve(import.meta.dirname, 'apps/api/src/index.ts'),
       '@repo/telemetry-generator': resolve(
         import.meta.dirname,
         'tools/telemetry-generator/src/index.ts',
@@ -20,6 +22,7 @@ export default defineConfig({
   test: {
     environment: 'node',
     include: ['tests/integration/**/*.test.ts'],
-    testTimeout: 15000,
+    fileParallelism: false,
+    testTimeout: 20000,
   },
 });

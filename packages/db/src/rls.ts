@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { DatabaseError, ForbiddenError, ValidationError } from '@repo/errors';
 import { type DbUserRole, DbUserRoleSchema, UuidSchema } from '@repo/types';
 import type { Pool, PoolClient } from 'pg';
@@ -135,7 +136,7 @@ export async function withPlatformAdminContext<T>(
       `SELECT
          set_config('app.current_school_id', '', true),
          set_config('app.current_role', 'PLATFORM_ADMIN', true),
-         set_config('app.current_user_id', $1, true)`,
+         set_config('app.curent_user_id', $1, true)`,
       [validatedUserId],
     );
 
@@ -152,14 +153,18 @@ export async function withPlatformAdminContext<T>(
 
 /**
  * Appends an immutable record to `audit_logs`.
+ * Generates the UUID client-side instead of `RETURNING id`,so non-admin roles
+ * (PARENT, DRIVER, ATTENDANT) can append audit records without requiring SELECT RLS access on `audit_logs`.
  */
 export async function appendAuditLog(client: Queryable, entry: AuditLogInput): Promise<string> {
   if (entry.actorRole !== 'PLATFORM_ADMIN' && entry.schoolId === null) {
     throw new ValidationError('schoolId is required on audit logs for non-platform actors');
   }
 
-  const result = await client.query<{ id: string }>(
+  const generatedId = randomUUID();
+  const result = await client.query<{ id?: string }>(
     `INSERT INTO audit_logs (
+       id,
        school_id,
        actor_user_id,
        actor_role,
@@ -168,9 +173,9 @@ export async function appendAuditLog(client: Queryable, entry: AuditLogInput): P
        resource_id,
        metadata
      )
-     VALUES ($1, $2, $3::user_role, $4, $5, $6, $7::jsonb)
-     RETURNING id`,
+     VALUES ($1, $2, $3, $4::user_role, $5, $6, $7, $8::jsonb)`,
     [
+      generatedId,
       entry.schoolId,
       entry.actorUserId,
       entry.actorRole,
@@ -181,9 +186,8 @@ export async function appendAuditLog(client: Queryable, entry: AuditLogInput): P
     ],
   );
 
-  const insertedId = result.rows[0]?.id;
-  if (!insertedId) {
+  if ((result.rowCount ?? 1) < 1 && !result.rows[0]?.id) {
     throw new DatabaseError('Failed to persist audit log entry');
   }
-  return insertedId;
+  return result.rows[0]?.id ?? generatedId;
 }

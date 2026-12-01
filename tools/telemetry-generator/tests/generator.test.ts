@@ -6,6 +6,8 @@ import {
   DryRunTelemetryPublisher,
   SyntheticFleetSimulator,
   parseCliArgs,
+  parseLoadTestCliArgs,
+  runMultiBusIngestionLoadTest,
   runTelemetrySimulation,
 } from '../src/index.js';
 
@@ -99,5 +101,42 @@ describe('@repo/telemetry-generator', () => {
       dryRun: true,
       help: false,
     });
+  });
+
+  it('simulates 36 buses streaming authenticated & encrypted telemetry over TCP into Redis Streams', async () => {
+    const cliParsed = parseLoadTestCliArgs([
+      '--buses',
+      '36',
+      '--schools',
+      '3',
+      '--min-interval-ms',
+      '5000',
+      '--max-interval-ms',
+      '10000',
+      '--duration-ms',
+      '15000',
+      '--self-contained',
+    ]);
+    expect(cliParsed.buses).toBe(36);
+    expect(cliParsed.minIntervalMs).toBe(5000);
+    expect(cliParsed.maxIntervalMs).toBe(10000);
+
+    const report = await runMultiBusIngestionLoadTest({
+      busCount: 36,
+      schoolCount: 3,
+      minIntervalMs: 25,
+      maxIntervalMs: 45,
+      durationMs: 140,
+      encryptRatio: 0.5,
+      selfContained: true,
+      logger: createNullLogger(),
+    });
+
+    expect(report.busCount).toBe(36);
+    expect(report.framesSent).toBeGreaterThanOrEqual(72);
+    expect(report.framesEncrypted).toBeGreaterThan(0);
+    expect(report.framesPublishedToStream).toBe(report.framesSent);
+    expect(report.framesConsumedAndAcked).toBe(report.framesPublishedToStream);
+    expect(report.droppedBackpressure).toBe(0);
   });
 });

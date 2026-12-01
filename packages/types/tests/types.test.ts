@@ -5,12 +5,15 @@ import {
   DbUserRoleSchema,
   DriverHudViewSchema,
   E164PhoneSchema,
+  EncryptedTrackerEnvelopeSchema,
   GeoJsonPolygonSchema,
   HealthCheckResponseSchema,
+  NormalizedTelemetryRecordSchema,
   ParentChildTripViewSchema,
   PlatformHealthMetricsResponseSchema,
   SafetyAlertSchema,
   TelemetryBatchSchema,
+  TelemetryDlqRecordSchema,
   TelemetryEventSchema,
   buildTelemetryTopic,
   parseTelemetryTopic,
@@ -233,6 +236,52 @@ describe('@repo/types safety, boarding, and health contracts', () => {
         overspeedEventsLast7d: 2,
         panicEventsLast7d: 0,
         avgFleetSpeedKmhLast7d: 38.4,
+      }).success,
+    ).toBe(true);
+
+    expect(
+      NormalizedTelemetryRecordSchema.safeParse({
+        schemaVersion: '1.0',
+        messageId: 'msg-001',
+        seq: 42,
+        schoolId: SCHOOL_ID,
+        busId: BUS_ID,
+        deviceId: DEVICE_ID,
+        transport: 'mqtt',
+        lat: -1.2921,
+        lng: 36.8219,
+        speedKmh: 38.5,
+        headingDeg: 90,
+        ignitionOn: true,
+        batteryMv: 13800,
+        batteryPct: 92,
+        doorState: 'closed',
+        panicButtonPressed: false,
+        synthetic: true,
+        deviceTs: '2026-01-15T07:31:00.000Z',
+        ingestedAt: '2026-01-15T07:31:00.120Z',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      EncryptedTrackerEnvelopeSchema.safeParse({
+        encrypted: true,
+        iv: '00112233445566778899aabb',
+        tag: '00112233445566778899aabbccddeeff',
+        ciphertext: 'deadbeef',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      TelemetryDlqRecordSchema.safeParse({
+        originalStreamKey: 'safari:telemetry:normalized',
+        originalStreamId: '1700000000000-0',
+        consumerGroup: 'telemetry-processors',
+        consumerName: 'worker-1',
+        deliveryCount: 5,
+        failureReason: 'Poison payload rejected by downstream handler',
+        failedAt: '2026-01-15T07:32:00.000Z',
+        rawFields: { payload: '{}' },
       }).success,
     ).toBe(true);
   });

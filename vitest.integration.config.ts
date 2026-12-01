@@ -10,7 +10,15 @@ export default defineConfig({
       '@repo/db': resolve(import.meta.dirname, 'packages/db/src/index.ts'),
       '@repo/auth': resolve(import.meta.dirname, 'packages/auth/src/index.ts'),
       '@repo/logger': resolve(import.meta.dirname, 'packages/logger/src/index.ts'),
+      '@repo/telemetry-pipeline': resolve(
+        import.meta.dirname,
+        'packages/telemetry-pipeline/src/index.ts',
+      ),
       '@repo/api': resolve(import.meta.dirname, 'apps/api/src/index.ts'),
+      '@repo/telemetry-ingestion': resolve(
+        import.meta.dirname,
+        'apps/telemetry-ingestion/src/index.ts',
+      ),
       '@repo/telemetry-generator': resolve(
         import.meta.dirname,
         'tools/telemetry-generator/src/index.ts',

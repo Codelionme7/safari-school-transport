@@ -123,3 +123,72 @@ export function parseTelemetryTopic(
     busId: busResult.data,
   };
 }
+
+export const TelemetryTransportSchema = z.enum(['mqtt', 'tcp']);
+export type TelemetryTransport = z.infer<typeof TelemetryTransportSchema>;
+
+/**
+ * AES-256-GCM authenticated-encryption envelope for tracker frames sent over MQTT or TCP.
+ */
+export const EncryptedTrackerEnvelopeSchema = z.object({
+  encrypted: z.literal(true),
+  alg: z.literal('AES-256-GCM').default('AES-256-GCM'),
+  schoolId: UuidSchema.optional(),
+  busId: UuidSchema.optional(),
+  deviceId: UuidSchema.optional(),
+  iv: z.string().regex(/^[0-9a-fA-F]{24}$/, 'IV must be 12 bytes (24 hex chars)'),
+  tag: z.string().regex(/^[0-9a-fA-F]{32}$/, 'Auth tag must be 16 bytes (32 hex chars)'),
+  ciphertext: z
+    .string()
+    .min(2)
+    .regex(/^[0-9a-fA-F]+$/, 'Ciphertext must be hex-encoded'),
+});
+export type EncryptedTrackerEnvelope = z.infer<typeof EncryptedTrackerEnvelopeSchema>;
+
+/**
+ * Canonical normalized telemetry event written to Redis Streams for downstream trip/safety consumers.
+ */
+export const NormalizedTelemetryRecordSchema = z
+  .object({
+    schemaVersion: z.literal('1.0'),
+    messageId: z.string().trim().min(1).max(128),
+    seq: z.number().int().min(0).nullable(),
+    schoolId: UuidSchema,
+    busId: UuidSchema,
+    deviceId: UuidSchema,
+    tripId: UuidSchema.optional(),
+    transport: TelemetryTransportSchema,
+    lat: LatitudeSchema,
+    lng: LongitudeSchema,
+    speedKmh: z.number().finite().min(0).max(240),
+    headingDeg: z.number().finite().min(0).max(360),
+    ignitionOn: z.boolean(),
+    batteryMv: z.number().int().min(0).max(60000).nullable(),
+    batteryPct: z.number().finite().min(0).max(100).optional(),
+    accuracyMeters: z.number().finite().min(0).max(5000).optional(),
+    altitudeMeters: z.number().finite().min(-500).max(9000).optional(),
+    doorState: DoorStateSchema,
+    panicButtonPressed: z.boolean(),
+    synthetic: z.boolean().default(false),
+    deviceTs: IsoTimestampSchema,
+    ingestedAt: IsoTimestampSchema,
+  })
+  .strict();
+export type NormalizedTelemetryRecord = z.infer<typeof NormalizedTelemetryRecordSchema>;
+
+/**
+ * Dead-letter queue (DLQ) envelope persisted when a Redis Streams message exceeds max delivery attempts.
+ */
+export const TelemetryDlqRecordSchema = z
+  .object({
+    originalStreamKey: z.string().min(1),
+    originalStreamId: z.string().min(1),
+    consumerGroup: z.string().min(1),
+    consumerName: z.string().min(1),
+    deliveryCount: z.number().int().min(1),
+    failureReason: z.string().min(1).max(1024),
+    failedAt: IsoTimestampSchema,
+    rawFields: z.record(z.string(), z.string()),
+  })
+  .strict();
+export type TelemetryDlqRecord = z.infer<typeof TelemetryDlqRecordSchema>;

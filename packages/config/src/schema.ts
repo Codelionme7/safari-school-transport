@@ -180,6 +180,19 @@ export const RawEnvSchema = z
     // Telemetry & healthcheck settings
     TELEMETRY_MAX_SPEED_KMH: z.coerce.number().finite().min(20).max(240).default(120),
     TELEMETRY_OFFLINE_THRESHOLD_SECONDS: intEnvSchema({ min: 15, max: 3600, defaultValue: 90 }),
+    TELEMETRY_TCP_HOST: z.string().trim().min(1).default('0.0.0.0'),
+    TELEMETRY_TCP_PORT: intEnvSchema({ min: 1, max: 65535, defaultValue: 7070 }),
+    TELEMETRY_HTTP_PORT: intEnvSchema({ min: 1, max: 65535, defaultValue: 3005 }),
+    TELEMETRY_STREAM_KEY: z.string().trim().min(1).max(128).default('telemetry:normalized'),
+    TELEMETRY_DLQ_STREAM_KEY: z.string().trim().min(1).max(128).default('telemetry:dlq'),
+    TELEMETRY_CONSUMER_GROUP: z.string().trim().min(1).max(64).default('telemetry-processors'),
+    TELEMETRY_STREAM_MAX_LEN: intEnvSchema({ min: 100, max: 10000000, defaultValue: 100000 }),
+    TELEMETRY_QUEUE_CAPACITY: intEnvSchema({ min: 64, max: 500000, defaultValue: 8192 }),
+    TELEMETRY_HIGH_WATER_MARK: intEnvSchema({ min: 32, max: 500000, defaultValue: 4096 }),
+    TELEMETRY_BATCH_SIZE: intEnvSchema({ min: 1, max: 2000, defaultValue: 100 }),
+    TELEMETRY_BATCH_FLUSH_MS: intEnvSchema({ min: 5, max: 5000, defaultValue: 25 }),
+    TELEMETRY_PEL_IDLE_MS: intEnvSchema({ min: 100, max: 600000, defaultValue: 30000 }),
+    TELEMETRY_MAX_DELIVERY_ATTEMPTS: intEnvSchema({ min: 1, max: 50, defaultValue: 5 }),
     HEALTHCHECK_TIMEOUT_MS: intEnvSchema({ min: 250, max: 30000, defaultValue: 3000 }),
 
     // API Gateway & OAuth2/JWT settings
@@ -199,6 +212,14 @@ export const RawEnvSchema = z
         code: z.ZodIssueCode.custom,
         path: ['DATABASE_POOL_MAX'],
         message: 'DATABASE_POOL_MAX must be greater than or equal to DATABASE_POOL_MIN',
+      });
+    }
+
+    if (env.TELEMETRY_HIGH_WATER_MARK > env.TELEMETRY_QUEUE_CAPACITY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['TELEMETRY_HIGH_WATER_MARK'],
+        message: 'TELEMETRY_HIGH_WATER_MARK must be less than or equal to TELEMETRY_QUEUE_CAPACITY',
       });
     }
 
@@ -305,6 +326,19 @@ export interface AppConfig {
   readonly telemetry: {
     readonly maxSpeedKmh: number;
     readonly offlineThresholdSeconds: number;
+    readonly tcpHost: string;
+    readonly tcpPort: number;
+    readonly httpPort: number;
+    readonly streamKey: string;
+    readonly dlqStreamKey: string;
+    readonly consumerGroup: string;
+    readonly streamMaxLen: number;
+    readonly queueCapacity: number;
+    readonly highWaterMark: number;
+    readonly batchSize: number;
+    readonly batchFlushMs: number;
+    readonly pelIdleMs: number;
+    readonly maxDeliveryAttempts: number;
   };
   readonly healthcheck: {
     readonly timeoutMs: number;

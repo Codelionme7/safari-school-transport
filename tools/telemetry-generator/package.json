@@ -20,13 +20,17 @@
     "lint": "eslint .",
     "test": "vitest run",
     "generate": "tsx src/cli.ts",
+    "load-test": "tsx src/load-test-cli.ts",
     "clean": "rm -rf dist coverage"
   },
   "dependencies": {
     "@repo/config": "workspace:*",
     "@repo/errors": "workspace:*",
     "@repo/logger": "workspace:*",
+    "@repo/telemetry-ingestion": "workspace:*",
+    "@repo/telemetry-pipeline": "workspace:*",
     "@repo/types": "workspace:*",
+    "ioredis": "^5.4.2",
     "mqtt": "^5.10.3"
   },
   "devDependencies": {

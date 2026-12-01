@@ -94,6 +94,55 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.7)
 
+  apps/telemetry-ingestion:
+    dependencies:
+      '@repo/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@repo/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@repo/errors':
+        specifier: workspace:*
+        version: link:../../packages/errors
+      '@repo/logger':
+        specifier: workspace:*
+        version: link:../../packages/logger
+      '@repo/telemetry-pipeline':
+        specifier: workspace:*
+        version: link:../../packages/telemetry-pipeline
+      '@repo/types':
+        specifier: workspace:*
+        version: link:../../packages/types
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
+      mqtt:
+        specifier: ^5.10.3
+        version: 5.17.0
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.1
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.23.1
+      tsx:
+        specifier: ^4.19.2
+        version: 4.23.15
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
+
   packages/auth:
     dependencies:
       '@repo/errors':
@@ -213,6 +262,43 @@ importers:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.20.7)
 
+  packages/telemetry-pipeline:
+    dependencies:
+      '@repo/db':
+        specifier: workspace:*
+        version: link:../db
+      '@repo/errors':
+        specifier: workspace:*
+        version: link:../errors
+      '@repo/logger':
+        specifier: workspace:*
+        version: link:../logger
+      '@repo/types':
+        specifier: workspace:*
+        version: link:../types
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
+      pg:
+        specifier: ^8.13.1
+        version: 8.23.1
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.7
+      '@types/pg':
+        specifier: ^8.11.10
+        version: 8.23.1
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@22.20.7)
+
   packages/types:
     dependencies:
       zod:
@@ -308,9 +394,18 @@ importers:
       '@repo/logger':
         specifier: workspace:*
         version: link:../../packages/logger
+      '@repo/telemetry-ingestion':
+        specifier: workspace:*
+        version: link:../../apps/telemetry-ingestion
+      '@repo/telemetry-pipeline':
+        specifier: workspace:*
+        version: link:../../packages/telemetry-pipeline
       '@repo/types':
         specifier: workspace:*
         version: link:../../packages/types
+      ioredis:
+        specifier: ^5.4.2
+        version: 5.11.1
       mqtt:
         specifier: ^5.10.3
         version: 5.17.0

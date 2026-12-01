@@ -32,9 +32,7 @@ function createSilentLogger() {
   return createLogger({ service: 'db-unit-test', destination: sink });
 }
 
-function createMockPool(
-  handler: (sql: string, values?: unknown[]) => Partial<QueryResult>,
-) {
+function createMockPool(handler: (sql: string, values?: unknown[]) => Partial<QueryResult>) {
   const queries: RecordedQuery[] = [];
   let released = false;
 
@@ -118,7 +116,11 @@ describe('@repo/db RLS transaction wrappers & migrator', () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await expect(
-      withTenantContext(mock.pool, { schoolId: 'not-a-uuid', role: 'PARENT' }, async () => undefined),
+      withTenantContext(
+        mock.pool,
+        { schoolId: 'not-a-uuid', role: 'PARENT' },
+        async () => undefined,
+      ),
     ).rejects.toBeInstanceOf(ValidationError);
 
     await expect(
@@ -154,8 +156,8 @@ DROP TABLE example;
 describe('@repo/db retention & anonymization workflows', () => {
   it('runs telemetry retention in dry-run and live modes with proper SQL sequencing', async () => {
     const dryMock = createMockPool((sql) => {
-      if (sql.includes('FROM telemetry_points')) return { rows: [{ total: 14 }] };
       if (sql.includes('AS buckets')) return { rows: [{ buckets: 2 }] };
+      if (sql.includes('FROM telemetry_points')) return { rows: [{ total: 14 }] };
       if (sql.includes('FROM boarding_events')) return { rows: [{ total: 3 }] };
       if (sql.includes('FROM pg_inherits')) {
         return { rows: [{ part_name: 'telemetry_points_2025_01' }] };
@@ -218,7 +220,9 @@ describe('@repo/db retention & anonymization workflows', () => {
     expect(liveSummary.droppedPartitions).toEqual(['telemetry_points_2025_01']);
     expect(liveSummary.auditLogId).toBe('audit-1');
     expect(
-      liveMock.queries.some((q) => q.text.includes('DROP TABLE IF EXISTS telemetry_points_2025_01')),
+      liveMock.queries.some((q) =>
+        q.text.includes('DROP TABLE IF EXISTS telemetry_points_2025_01'),
+      ),
     ).toBe(true);
   });
 
@@ -228,7 +232,8 @@ describe('@repo/db retention & anonymization workflows', () => {
       if (sql.includes('UPDATE guardian_student_links')) return { rows: [], rowCount: 2 };
       if (sql.includes('UPDATE trip_student_assignments')) return { rows: [], rowCount: 1 };
       if (sql.includes('UPDATE boarding_events')) return { rows: [], rowCount: 4 };
-      if (sql.includes('INSERT INTO audit_logs')) return { rows: [{ id: 'audit-stu' }], rowCount: 1 };
+      if (sql.includes('INSERT INTO audit_logs'))
+        return { rows: [{ id: 'audit-stu' }], rowCount: 1 };
       return { rows: [], rowCount: 1 };
     });
 

@@ -9,7 +9,14 @@ const ACTOR_ID = '33333333-3333-4333-8333-333333333333';
 describe('@repo/retention-worker CLI parsing', () => {
   it('parses retention subcommand flags', () => {
     expect(
-      parseWorkerArgs(['retention', '--retention-days', '30', '--overspeed-kmh', '90', '--dry-run']),
+      parseWorkerArgs([
+        'retention',
+        '--retention-days',
+        '30',
+        '--overspeed-kmh',
+        '90',
+        '--dry-run',
+      ]),
     ).toEqual({
       command: 'retention',
       retentionDays: 30,

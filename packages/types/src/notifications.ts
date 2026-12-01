@@ -7,12 +7,7 @@ export type NotificationChannel = z.infer<typeof NotificationChannelSchema>;
 export const NotificationPrioritySchema = z.enum(['low', 'normal', 'high', 'urgent']);
 export type NotificationPriority = z.infer<typeof NotificationPrioritySchema>;
 
-export const NotificationStatusSchema = z.enum([
-  'queued',
-  'dispatched',
-  'delivered',
-  'failed',
-]);
+export const NotificationStatusSchema = z.enum(['queued', 'dispatched', 'delivered', 'failed']);
 export type NotificationStatus = z.infer<typeof NotificationStatusSchema>;
 
 export const NotificationDispatchSchema = z.object({

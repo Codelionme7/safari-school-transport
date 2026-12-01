@@ -1,4 +1,10 @@
-import { pino, stdTimeFunctions, type DestinationStream, type Logger, type LoggerOptions } from 'pino';
+import {
+  pino,
+  stdTimeFunctions,
+  type DestinationStream,
+  type Logger,
+  type LoggerOptions,
+} from 'pino';
 import { getLogContext } from './context.js';
 import { PINO_REDACT_PATHS, sanitizeLogValue } from './redaction.js';
 
@@ -71,10 +77,7 @@ export function createLogger(options: CreateLoggerOptions): AppLogger {
 /**
  * Creates a child logger with sanitized static bindings.
  */
-export function createChildLogger(
-  logger: AppLogger,
-  bindings: Record<string, unknown>,
-): AppLogger {
+export function createChildLogger(logger: AppLogger, bindings: Record<string, unknown>): AppLogger {
   const sanitized = sanitizeLogValue(bindings);
   const safeBindings =
     sanitized !== null && typeof sanitized === 'object' && !Array.isArray(sanitized)

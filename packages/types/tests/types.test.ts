@@ -121,7 +121,9 @@ describe('@repo/types telemetry & MQTT topic helpers', () => {
   it('rejects malformed topics, wildcards, and non-UUID topic segments', () => {
     expect(parseTelemetryTopic(`safari/v1/tenants/+/buses/${BUS_ID}/telemetry`)).toBeNull();
     expect(parseTelemetryTopic(`safari/v1/tenants/${TENANT_ID}/buses/#`)).toBeNull();
-    expect(parseTelemetryTopic(`safari/v1/tenants/not-a-uuid/buses/${BUS_ID}/telemetry`)).toBeNull();
+    expect(
+      parseTelemetryTopic(`safari/v1/tenants/not-a-uuid/buses/${BUS_ID}/telemetry`),
+    ).toBeNull();
     expect(
       parseTelemetryTopic(`safari/v1/tenants/${TENANT_ID}/buses/${BUS_ID}/telemetry/extra`),
     ).toBeNull();

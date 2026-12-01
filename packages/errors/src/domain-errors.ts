@@ -233,12 +233,7 @@ export class NotificationDeliveryError extends AppError {
   public readonly channel: string;
   public readonly provider: string;
 
-  constructor(
-    channel: string,
-    provider: string,
-    message?: string,
-    options?: ErrorContextOptions,
-  ) {
+  constructor(channel: string, provider: string, message?: string, options?: ErrorContextOptions) {
     super({
       code: ErrorCode.NOTIFICATION_DELIVERY_FAILED,
       message: message ?? `Failed to deliver ${channel} notification via ${provider}`,

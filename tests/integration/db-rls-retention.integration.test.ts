@@ -42,22 +42,19 @@ let pool: Pool | null = null;
 let dbAvailable = false;
 
 async function resetTestTenants(targetPool: Pool): Promise<void> {
-  await targetPool.query(
-    'DELETE FROM telemetry_points WHERE school_id = ANY($1::uuid[])',
-    [[SCHOOL_A_ID, SCHOOL_B_ID]],
-  );
+  await targetPool.query('DELETE FROM telemetry_points WHERE school_id = ANY($1::uuid[])', [
+    [SCHOOL_A_ID, SCHOOL_B_ID],
+  ]);
   await targetPool.query(
     'DELETE FROM telemetry_route_metrics_daily WHERE school_id = ANY($1::uuid[])',
     [[SCHOOL_A_ID, SCHOOL_B_ID]],
   );
-  await targetPool.query(
-    'DELETE FROM boarding_events WHERE school_id = ANY($1::uuid[])',
-    [[SCHOOL_A_ID, SCHOOL_B_ID]],
-  );
-  await targetPool.query(
-    'DELETE FROM trip_student_assignments WHERE school_id = ANY($1::uuid[])',
-    [[SCHOOL_A_ID, SCHOOL_B_ID]],
-  );
+  await targetPool.query('DELETE FROM boarding_events WHERE school_id = ANY($1::uuid[])', [
+    [SCHOOL_A_ID, SCHOOL_B_ID],
+  ]);
+  await targetPool.query('DELETE FROM trip_student_assignments WHERE school_id = ANY($1::uuid[])', [
+    [SCHOOL_A_ID, SCHOOL_B_ID],
+  ]);
   await targetPool.query('DELETE FROM trips WHERE school_id = ANY($1::uuid[])', [
     [SCHOOL_A_ID, SCHOOL_B_ID],
   ]);
@@ -70,10 +67,9 @@ async function resetTestTenants(targetPool: Pool): Promise<void> {
   await targetPool.query('DELETE FROM buses WHERE school_id = ANY($1::uuid[])', [
     [SCHOOL_A_ID, SCHOOL_B_ID],
   ]);
-  await targetPool.query(
-    'DELETE FROM guardian_student_links WHERE school_id = ANY($1::uuid[])',
-    [[SCHOOL_A_ID, SCHOOL_B_ID]],
-  );
+  await targetPool.query('DELETE FROM guardian_student_links WHERE school_id = ANY($1::uuid[])', [
+    [SCHOOL_A_ID, SCHOOL_B_ID],
+  ]);
   await targetPool.query('DELETE FROM students WHERE school_id = ANY($1::uuid[])', [
     [SCHOOL_A_ID, SCHOOL_B_ID],
   ]);
@@ -314,6 +310,8 @@ describe('Step 2 PostgreSQL + PostGIS RLS & Retention Integration', () => {
       return;
     }
 
+    const idempKey = `board-${Date.now()}`;
+
     await withTenantContext(
       pool,
       { schoolId: SCHOOL_A_ID, role: 'ATTENDANT', userId: ATTENDANT_A_ID },
@@ -330,7 +328,6 @@ describe('Step 2 PostgreSQL + PostGIS RLS & Retention Integration', () => {
         );
         expect(geoRes.rows[0]?.inside).toBe(true);
 
-        const idempKey = `board-${Date.now()}`;
         await client.query(
           `INSERT INTO boarding_events (
              school_id, trip_id, bus_id, student_id, stop_id, actor_user_id,
@@ -342,57 +339,52 @@ describe('Step 2 PostgreSQL + PostGIS RLS & Retention Integration', () => {
              ST_SetSRID(ST_MakePoint(36.8219, -1.2921), 4326)::geography,
              now() - INTERVAL '45 days'
            )`,
-          [
-            SCHOOL_A_ID,
-            TRIP_A_ID,
-            BUS_A_ID,
-            STUDENT_A_ID,
-            STOP_A_ID,
-            ATTENDANT_A_ID,
-            idempKey,
-          ],
+          [SCHOOL_A_ID, TRIP_A_ID, BUS_A_ID, STUDENT_A_ID, STOP_A_ID, ATTENDANT_A_ID, idempKey],
         );
+      },
+    );
 
-        await expect(
-          client.query(
+    // Duplicate idempotency_key must be rejected in its own transaction so the first insert remains committed.
+    await expect(
+      withTenantContext(
+        pool,
+        { schoolId: SCHOOL_A_ID, role: 'ATTENDANT', userId: ATTENDANT_A_ID },
+        async (client) => {
+          await client.query(
             `INSERT INTO boarding_events (
                school_id, trip_id, bus_id, student_id, stop_id, actor_user_id,
                idempotency_key, action, verification_method, verified, override_flag,
                device_ts
              ) VALUES ($1, $2, $3, $4, $5, $6, $7, 'BOARDED', 'RFID', true, false, now())`,
-            [
-              SCHOOL_A_ID,
-              TRIP_A_ID,
-              BUS_A_ID,
-              STUDENT_A_ID,
-              STOP_A_ID,
-              ATTENDANT_A_ID,
-              idempKey,
-            ],
-          ),
-        ).rejects.toSatisfy((err: unknown) => isUniqueViolationError(err));
-      },
-    );
+            [SCHOOL_A_ID, TRIP_A_ID, BUS_A_ID, STUDENT_A_ID, STOP_A_ID, ATTENDANT_A_ID, idempKey],
+          );
+        },
+      ),
+    ).rejects.toSatisfy((err: unknown) => isUniqueViolationError(err));
 
-    // audit_logs append-only enforcement even for PLATFORM_ADMIN
-    await withPlatformAdminContext(pool, { userId: ADMIN_A_ID }, async (client) => {
-      const logId = await appendAuditLog(client, {
+    // audit_logs append-only enforcement even for PLATFORM_ADMIN (separate transactions avoid 25P02 aborted state)
+    const logId = await withPlatformAdminContext(pool, { userId: ADMIN_A_ID }, async (client) =>
+      appendAuditLog(client, {
         schoolId: SCHOOL_A_ID,
         actorUserId: ADMIN_A_ID,
         actorRole: 'SCHOOL_ADMIN',
         action: 'TEST_APPEND_ONLY',
         resourceType: 'trip',
         resourceId: TRIP_A_ID,
-      });
+      }),
+    );
 
-      await expect(
-        client.query(`UPDATE audit_logs SET action = 'TAMPERED' WHERE id = $1`, [logId]),
-      ).rejects.toSatisfy((err: unknown) => isRlsViolationError(err));
+    await expect(
+      withPlatformAdminContext(pool, { userId: ADMIN_A_ID }, async (client) => {
+        await client.query(`UPDATE audit_logs SET action = 'TAMPERED' WHERE id = $1`, [logId]);
+      }),
+    ).rejects.toSatisfy((err: unknown) => isRlsViolationError(err));
 
-      await expect(
-        client.query('DELETE FROM audit_logs WHERE id = $1', [logId]),
-      ).rejects.toSatisfy((err: unknown) => isRlsViolationError(err));
-    });
+    await expect(
+      withPlatformAdminContext(pool, { userId: ADMIN_A_ID }, async (client) => {
+        await client.query('DELETE FROM audit_logs WHERE id = $1', [logId]);
+      }),
+    ).rejects.toSatisfy((err: unknown) => isRlsViolationError(err));
   });
 
   it('aggregates & purges telemetry older than 30 days and executes data-subject anonymization', async (ctx) => {
@@ -463,7 +455,9 @@ describe('Step 2 PostgreSQL + PostGIS RLS & Retention Integration', () => {
           overspeed_point_count: number;
           panic_event_count: number;
           approx_distance_km: string;
-        }>('SELECT point_count, overspeed_point_count, panic_event_count, approx_distance_km FROM telemetry_route_metrics_daily');
+        }>(
+          'SELECT point_count, overspeed_point_count, panic_event_count, approx_distance_km FROM telemetry_route_metrics_daily',
+        );
 
         expect(metrics.rows[0]?.point_count).toBe(2);
         expect(metrics.rows[0]?.overspeed_point_count).toBe(1);

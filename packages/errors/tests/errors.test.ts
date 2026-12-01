@@ -24,7 +24,12 @@ import {
 describe('@repo/errors', () => {
   it('assigns expected HTTP statuses, error codes, and operational flags', () => {
     const cases: Array<[AppError, ErrorCode, number, boolean]> = [
-      [new ConfigValidationError('bad env', ['JWT_SECRET']), ErrorCode.CONFIG_VALIDATION_FAILED, 500, false],
+      [
+        new ConfigValidationError('bad env', ['JWT_SECRET']),
+        ErrorCode.CONFIG_VALIDATION_FAILED,
+        500,
+        false,
+      ],
       [new ValidationError('bad input'), ErrorCode.VALIDATION_FAILED, 400, true],
       [new UnauthorizedError(), ErrorCode.UNAUTHORIZED, 401, true],
       [new ForbiddenError(), ErrorCode.FORBIDDEN, 403, true],
@@ -35,7 +40,12 @@ describe('@repo/errors', () => {
       [new TelemetryValidationError('bad frame'), ErrorCode.TELEMETRY_VALIDATION_FAILED, 422, true],
       [new DependencyUnavailableError('redis'), ErrorCode.DEPENDENCY_UNAVAILABLE, 503, true],
       [new DatabaseError('query failed'), ErrorCode.DATABASE_ERROR, 500, true],
-      [new NotificationDeliveryError('sms', 'twilio'), ErrorCode.NOTIFICATION_DELIVERY_FAILED, 502, true],
+      [
+        new NotificationDeliveryError('sms', 'twilio'),
+        ErrorCode.NOTIFICATION_DELIVERY_FAILED,
+        502,
+        true,
+      ],
       [new InternalError(), ErrorCode.INTERNAL_ERROR, 500, false],
     ];
 

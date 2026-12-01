@@ -311,10 +311,9 @@ export async function runTelemetryRetentionJob(
         [cutoffIso, overspeedKmh],
       );
 
-      const deleteRes = await client.query(
-        'DELETE FROM telemetry_points WHERE device_ts < $1',
-        [cutoffIso],
-      );
+      const deleteRes = await client.query('DELETE FROM telemetry_points WHERE device_ts < $1', [
+        cutoffIso,
+      ]);
 
       const scrubRes = await client.query(
         `UPDATE boarding_events

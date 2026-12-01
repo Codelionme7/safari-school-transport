@@ -51,6 +51,7 @@ Or if cloning an existing branch first, copy these files in or merge cleanly int
 This repository includes a preconfigured [`.devcontainer/devcontainer.json`](.devcontainer/devcontainer.json) with **Node.js 22**, **pnpm 9.15.4**, **Docker-in-Docker (Compose v2)**, and **GitHub CLI**.
 
 When opened in Codespaces:
+
 - `.devcontainer/post-create.sh` automatically activates `pnpm@9.15.4`, creates `.env` from `.env.example` if missing, and runs `pnpm install`.
 - Start all local infrastructure and run the full verification suite:
 
@@ -123,13 +124,13 @@ Generate strictly validated synthetic bus telemetry (`synthetic: true`, zero rea
 
 ## Shared Package Contracts
 
-| Package | Responsibility |
-| --- | --- |
-| `@repo/types` | Zod schemas & types for tenant context, telemetry events, safety alerts, boarding events, geofences, notifications, health checks, and MQTT topic build/parse helpers. |
-| `@repo/errors` | `AppError` hierarchy (`ConfigValidationError`, `ValidationError`, `TenantIsolationError`, `TelemetryValidationError`, `DependencyUnavailableError`, etc.) with safe JSON/HTTP serialization. |
-| `@repo/config` | `loadConfig` / `parseConfig` with strict URL/secret/pool validation, production safety guardrails, deep-frozen `AppConfig`, and `getRedactedConfigSnapshot`. |
-| `@repo/logger` | `createLogger` using Pino with `AsyncLocalStorage` tenant/correlation propagation and automatic redaction of PII (`email`, `phone`, `studentName`, `guardianPhone`, etc.), JWTs, Bearer tokens, and DB credentials. |
-| `@repo/db` | PostgreSQL 16 + PostGIS SQL migrations (`node-pg-migrate`), `safari_app` (`NOBYPASSRLS`) transaction wrappers (`withTenantContext` / `withPlatformAdminContext`), monthly partitioned telemetry, 30-day retention aggregation/purge, and data-subject anonymization. |
+| Package        | Responsibility                                                                                                                                                                                                                                                       |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@repo/types`  | Zod schemas & types for tenant context, telemetry events, safety alerts, boarding events, geofences, notifications, health checks, and MQTT topic build/parse helpers.                                                                                               |
+| `@repo/errors` | `AppError` hierarchy (`ConfigValidationError`, `ValidationError`, `TenantIsolationError`, `TelemetryValidationError`, `DependencyUnavailableError`, etc.) with safe JSON/HTTP serialization.                                                                         |
+| `@repo/config` | `loadConfig` / `parseConfig` with strict URL/secret/pool validation, production safety guardrails, deep-frozen `AppConfig`, and `getRedactedConfigSnapshot`.                                                                                                         |
+| `@repo/logger` | `createLogger` using Pino with `AsyncLocalStorage` tenant/correlation propagation and automatic redaction of PII (`email`, `phone`, `studentName`, `guardianPhone`, etc.), JWTs, Bearer tokens, and DB credentials.                                                  |
+| `@repo/db`     | PostgreSQL 16 + PostGIS SQL migrations (`node-pg-migrate`), `safari_app` (`NOBYPASSRLS`) transaction wrappers (`withTenantContext` / `withPlatformAdminContext`), monthly partitioned telemetry, 30-day retention aggregation/purge, and data-subject anonymization. |
 
 ## Database Migrations, RLS & Retention (Step 2)
 
@@ -162,14 +163,14 @@ Generate strictly validated synthetic bus telemetry (`synthetic: true`, zero rea
 
 ## Common Scripts
 
-| Script | Description |
-| --- | --- |
-| `pnpm lint` | Run ESLint across all packages, tools, and tests |
-| `pnpm format:check` | Check Prettier formatting |
-| `pnpm typecheck` | Run strict TypeScript typechecking via Turborepo |
-| `pnpm build` | Build ESM + `.d.ts` outputs for all workspace packages |
-| `pnpm test` | Run unit tests across all workspace packages |
-| `pnpm test:integration` | Run cross-package integration tests |
-| `pnpm verify` | Run lint + format:check + typecheck + build + all tests |
-| `pnpm healthcheck` | Validate `.env` and probe Postgres+PostGIS, Redis, and MQTT |
-| `pnpm infra:up` / `pnpm infra:down` | Start / stop Docker Compose services |
+| Script                              | Description                                                 |
+| ----------------------------------- | ----------------------------------------------------------- |
+| `pnpm lint`                         | Run ESLint across all packages, tools, and tests            |
+| `pnpm format:check`                 | Check Prettier formatting                                   |
+| `pnpm typecheck`                    | Run strict TypeScript typechecking via Turborepo            |
+| `pnpm build`                        | Build ESM + `.d.ts` outputs for all workspace packages      |
+| `pnpm test`                         | Run unit tests across all workspace packages                |
+| `pnpm test:integration`             | Run cross-package integration tests                         |
+| `pnpm verify`                       | Run lint + format:check + typecheck + build + all tests     |
+| `pnpm healthcheck`                  | Validate `.env` and probe Postgres+PostGIS, Redis, and MQTT |
+| `pnpm infra:up` / `pnpm infra:down` | Start / stop Docker Compose services                        |

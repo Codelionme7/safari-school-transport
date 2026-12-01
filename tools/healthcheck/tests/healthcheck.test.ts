@@ -118,9 +118,9 @@ describe('@repo/healthcheck', () => {
   });
 
   it('rejects slow operations via withTimeout and parses CLI arguments', async () => {
-    await expect(
-      withTimeout(new Promise(() => undefined), 20, 'slow probe'),
-    ).rejects.toThrow('slow probe timed out after 20ms');
+    await expect(withTimeout(new Promise(() => undefined), 20, 'slow probe')).rejects.toThrow(
+      'slow probe timed out after 20ms',
+    );
 
     expect(deriveOverallStatus([{ name: 'a', status: 'up', latencyMs: 1 }])).toBe('ok');
     expect(parseHealthcheckArgs(['--mode=static', '--env-file', '.env.example'])).toEqual({

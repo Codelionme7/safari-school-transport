@@ -5,6 +5,7 @@ PostgreSQL 16 + PostGIS multi-tenant persistence, Row-Level Security (RLS) trans
 ## Migration Tool Choice: `node-pg-migrate` (SQL Mode)
 
 We selected **`node-pg-migrate` with plain SQL migrations** over Prisma or Drizzle migrations because our core requirements rely directly on PostgreSQL engine features:
+
 - Declarative monthly range partitioning (`PARTITION BY RANGE (device_ts)`) on `telemetry_points`
 - PostGIS `GEOGRAPHY(Point, 4326)` columns with `GIST` spatial indexes
 - `ENABLE` + `FORCE ROW LEVEL SECURITY` policies bound to `safari_app` (`NOBYPASSRLS`)

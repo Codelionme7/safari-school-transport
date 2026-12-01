@@ -3,7 +3,15 @@ import { z } from 'zod';
 export const NodeEnvSchema = z.enum(['development', 'test', 'staging', 'production']);
 export type NodeEnv = z.infer<typeof NodeEnvSchema>;
 
-export const LogLevelSchema = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
+export const LogLevelSchema = z.enum([
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'silent',
+]);
 export type LogLevel = z.infer<typeof LogLevelSchema>;
 
 export const SmsProviderSchema = z.enum(['twilio', 'africas_talking', 'mock']);

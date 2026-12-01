@@ -42,7 +42,9 @@ export function parseSqlMigration(content: string): ParsedSqlMigration {
   }
 
   const upStart = upMatch.index + upMatch[0].length;
-  const upSql = (downMatch ? content.slice(upStart, downMatch.index) : content.slice(upStart)).trim();
+  const upSql = (
+    downMatch ? content.slice(upStart, downMatch.index) : content.slice(upStart)
+  ).trim();
   const downSql = downMatch ? content.slice(downMatch.index + downMatch[0].length).trim() : '';
 
   if (!upSql) {
@@ -107,9 +109,9 @@ export async function runMigrations(
 
     return { applied, skipped };
   } finally {
-    await client.query('SELECT pg_advisory_unlock($1)', [MIGRATION_ADVISORY_LOCK_ID]).catch(
-      () => undefined,
-    );
+    await client
+      .query('SELECT pg_advisory_unlock($1)', [MIGRATION_ADVISORY_LOCK_ID])
+      .catch(() => undefined);
     client.release();
   }
 }

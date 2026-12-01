@@ -22,12 +22,7 @@ export type SafetyAlertType = z.infer<typeof SafetyAlertTypeSchema>;
 export const AlertSeveritySchema = z.enum(['info', 'warning', 'high', 'critical']);
 export type AlertSeverity = z.infer<typeof AlertSeveritySchema>;
 
-export const SafetyAlertStatusSchema = z.enum([
-  'open',
-  'acknowledged',
-  'escalated',
-  'resolved',
-]);
+export const SafetyAlertStatusSchema = z.enum(['open', 'acknowledged', 'escalated', 'resolved']);
 export type SafetyAlertStatus = z.infer<typeof SafetyAlertStatusSchema>;
 
 export const SafetyAlertSchema = z.object({

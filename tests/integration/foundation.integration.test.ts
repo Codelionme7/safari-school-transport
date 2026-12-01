@@ -5,15 +5,8 @@ import { getRedactedConfigSnapshot, loadConfig, parseConfig } from '@repo/config
 import { ConfigValidationError, isAppError } from '@repo/errors';
 import { runHealthcheck } from '@repo/healthcheck';
 import { createLogger, withLogContext } from '@repo/logger';
-import {
-  DryRunTelemetryPublisher,
-  runTelemetrySimulation,
-} from '@repo/telemetry-generator';
-import {
-  HealthCheckResponseSchema,
-  TelemetryEventSchema,
-  parseTelemetryTopic,
-} from '@repo/types';
+import { DryRunTelemetryPublisher, runTelemetrySimulation } from '@repo/telemetry-generator';
+import { HealthCheckResponseSchema, TelemetryEventSchema, parseTelemetryTopic } from '@repo/types';
 import { describe, expect, it } from 'vitest';
 
 function createMemoryLogSink() {

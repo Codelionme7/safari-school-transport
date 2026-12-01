@@ -1,10 +1,5 @@
 import { z } from 'zod';
-import {
-  IsoTimestampSchema,
-  LatitudeSchema,
-  LongitudeSchema,
-  UuidSchema,
-} from './primitives.js';
+import { IsoTimestampSchema, LatitudeSchema, LongitudeSchema, UuidSchema } from './primitives.js';
 
 export const DoorStateSchema = z.enum(['open', 'closed', 'unknown']);
 export type DoorState = z.infer<typeof DoorStateSchema>;

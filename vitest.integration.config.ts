@@ -14,10 +14,7 @@ export default defineConfig({
         'tools/telemetry-generator/src/index.ts',
       ),
       '@repo/healthcheck': resolve(import.meta.dirname, 'tools/healthcheck/src/index.ts'),
-      '@repo/retention-worker': resolve(
-        import.meta.dirname,
-        'tools/retention-worker/src/index.ts',
-      ),
+      '@repo/retention-worker': resolve(import.meta.dirname, 'tools/retention-worker/src/index.ts'),
     },
   },
   test: {

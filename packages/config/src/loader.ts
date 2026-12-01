@@ -167,7 +167,9 @@ export function loadConfig(options: LoadConfigOptions = {}): AppConfig {
   const baseEnv = options.env ?? process.env;
   const candidatePath = options.envFilePath
     ? resolve(options.envFilePath)
-    : findDefaultEnvFile(process.cwd());
+    : options.env === undefined
+      ? findDefaultEnvFile(process.cwd())
+      : null;
 
   let fileVars: Record<string, string> = {};
   if (candidatePath !== null && existsSync(candidatePath)) {

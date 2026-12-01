@@ -8,11 +8,7 @@ import {
 } from '@repo/types';
 import { SYNTHETIC_ROUTES, type SyntheticRoute } from './routes.js';
 
-export type AnomalyKind =
-  | 'overspeed'
-  | 'panic_button'
-  | 'door_open_in_motion'
-  | 'route_deviation';
+export type AnomalyKind = 'overspeed' | 'panic_button' | 'door_open_in_motion' | 'route_deviation';
 
 export interface GeneratedTelemetryFrame {
   readonly topic: string;
@@ -111,8 +107,7 @@ export function calculateBearingDeg(
   const dLng = toRadians(to.lng - from.lng);
 
   const y = Math.sin(dLng) * Math.cos(lat2);
-  const x =
-    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng);
   const bearing = (toDegrees(Math.atan2(y, x)) + 360) % 360;
   return Number(bearing.toFixed(2));
 }

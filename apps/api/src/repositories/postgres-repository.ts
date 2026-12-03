@@ -21,9 +21,20 @@ import {
 } from '@repo/db';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@repo/errors';
 import {
+  type ParentStudentLiveScope,
+  mapBoardingActionToStudentStatus,
+  resolveOfflineBoardingState,
+} from '@repo/notifications';
+import {
   type AccessTokenClaims,
+  type BoardingConfirmationReceipt,
+  BoardingConfirmationReceiptSchema,
   type ConsentStatus,
   type DbUserRole,
+  type EffectiveStudentBoardingStatus,
+  type OfflineBoardingBatchResponse,
+  OfflineBoardingBatchResponseSchema,
+  type OfflineBoardingConfirmation,
   type PlatformHealthMetricsResponse,
   type RecordBoardingRequest,
   type RecordBoardingResponse,
@@ -431,7 +442,7 @@ export class PostgresGatewayRepository implements GatewayRepository {
           scheduled_offset_minutes: number;
           distance_meters: number | null;
           speed_kmh: string | null;
-          assignment_status: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT';
+          assignment_status: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'EXCEPTION';
           device_ts: Date | null;
         }>(
           `SELECT
@@ -474,7 +485,7 @@ export class PostgresGatewayRepository implements GatewayRepository {
              AND gsl.consent_status = 'GRANTED'
              AND s.is_active = true
              AND s.anonymized_at IS NULL
-             AND tsa.status IN ('ASSIGNED', 'BOARDED', 'ALIGHTED', 'ABSENT')
+             AND tsa.status IN ('ASSIGNED', 'BOARDED', 'ALIGHTED', 'ABSENT', 'EXCEPTION')
              AND t.status IN ('SCHEDULED', 'IN_PROGRESS', 'EMERGENCY_HALTED')
            ORDER BY s.display_name ASC`,
           [actor.school_id, actor.sub],
@@ -656,7 +667,7 @@ export class PostgresGatewayRepository implements GatewayRepository {
           grade_level: string | null;
           pickup_stop_id: string | null;
           dropoff_stop_id: string | null;
-          status: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'CANCELLED';
+          status: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'EXCEPTION' | 'CANCELLED';
         }>(
           `SELECT
              s.id AS student_id,
@@ -788,12 +799,22 @@ export class PostgresGatewayRepository implements GatewayRepository {
           boardingEventId = insertRes.rows[0].id;
           serverTs = insertRes.rows[0].server_ts;
 
-          const nextAssignmentStatus = input.action === 'NO_SHOW' ? 'ABSENT' : input.action;
+          const nextAssignmentStatus = mapBoardingActionToStudentStatus(input.action);
           await client.query(
             `UPDATE trip_student_assignments
-             SET status = $4
-             WHERE school_id = $1 AND trip_id = $2 AND student_id = $3`,
-            [actor.school_id, tripId, input.studentId, nextAssignmentStatus],
+             SET
+               status = $4::varchar,
+               last_event_device_ts = GREATEST(COALESCE(last_event_device_ts, $5::timestamptz), $5::timestamptz),
+               last_boarding_event_id = $6::uuid
+             WHERE school_id = $1::uuid AND trip_id = $2::uuid AND student_id = $3::uuid`,
+            [
+              actor.school_id,
+              tripId,
+              input.studentId,
+              nextAssignmentStatus,
+              input.deviceTs,
+              boardingEventId,
+            ],
           );
 
           await appendAuditLog(client, {
@@ -837,6 +858,346 @@ export class PostgresGatewayRepository implements GatewayRepository {
           serverTs: serverTs.toISOString(),
           deduplicated,
         });
+      },
+    );
+  }
+
+  private async confirmSingleOfflineEventInTx(
+    client: Queryable,
+    actor: AccessTokenClaims & { school_id: string },
+    input: OfflineBoardingConfirmation,
+  ): Promise<BoardingConfirmationReceipt> {
+    const tripRes = await client.query<{ bus_id: string }>(
+      `SELECT bus_id
+       FROM trips
+       WHERE school_id = $1::uuid
+         AND id = $2::uuid
+         AND attendant_user_id = $3::uuid
+         AND status IN ('SCHEDULED', 'IN_PROGRESS')`,
+      [actor.school_id, input.trip_id, actor.sub],
+    );
+    const trip = tripRes.rows[0];
+    if (!trip) {
+      throw new ForbiddenError('Attendant is not assigned to this active or scheduled trip');
+    }
+
+    const assignedRes = await client.query<{
+      status: EffectiveStudentBoardingStatus;
+      last_event_device_ts: Date | string | null;
+      last_idem_key: string | null;
+    }>(
+      `SELECT
+         tsa.status,
+         tsa.last_event_device_ts,
+         be.idempotency_key AS last_idem_key
+       FROM trip_student_assignments tsa
+       LEFT JOIN boarding_events be
+         ON be.school_id = tsa.school_id AND be.id = tsa.last_boarding_event_id
+       WHERE tsa.school_id = $1::uuid
+         AND tsa.trip_id = $2::uuid
+         AND tsa.student_id = $3::uuid
+       FOR UPDATE OF tsa`,
+      [actor.school_id, input.trip_id, input.student_id],
+    );
+    const assignment = assignedRes.rows[0];
+    if (!assignment) {
+      throw new NotFoundError('TripStudentAssignment', input.student_id, {
+        tenantId: actor.school_id,
+      });
+    }
+
+    // Check existing idempotency_key first for deterministic offline replay
+    const existingRes = await client.query<{
+      id: string;
+      device_ts: Date | string;
+      server_ts: Date | string;
+      superseded_by_newer: boolean;
+      clock_skew_clamped: boolean;
+    }>(
+      `SELECT id, device_ts, server_ts, superseded_by_newer, clock_skew_clamped
+       FROM boarding_events
+       WHERE school_id = $1::uuid AND idempotency_key = $2::varchar`,
+      [actor.school_id, input.idempotency_key],
+    );
+    const existing = existingRes.rows[0];
+
+    if (existing) {
+      const existingServerIso =
+        existing.server_ts instanceof Date
+          ? existing.server_ts.toISOString()
+          : new Date(existing.server_ts).toISOString();
+      const existingDeviceIso =
+        existing.device_ts instanceof Date
+          ? existing.device_ts.toISOString()
+          : new Date(existing.device_ts).toISOString();
+
+      await appendAuditLog(client, {
+        schoolId: actor.school_id,
+        actorUserId: actor.sub,
+        actorRole: 'ATTENDANT',
+        action: 'BOARDING_SYNC_DUPLICATE_REPLAY',
+        resourceType: 'boarding_event',
+        resourceId: existing.id,
+        metadata: {
+          tripId: input.trip_id,
+          studentId: input.student_id,
+          idempotencyKey: input.idempotency_key,
+          eventType: input.event_type,
+        },
+      });
+
+      return BoardingConfirmationReceiptSchema.parse({
+        boarding_event_id: existing.id,
+        idempotency_key: input.idempotency_key,
+        trip_id: input.trip_id,
+        student_id: input.student_id,
+        event_type: input.event_type,
+        effective_student_status: assignment.status,
+        applied_to_current_state: !existing.superseded_by_newer,
+        superseded_by_newer_event: existing.superseded_by_newer,
+        clock_skew_clamped: existing.clock_skew_clamped,
+        device_ts: existingDeviceIso,
+        server_ts: existingServerIso,
+        deduplicated: true,
+      });
+    }
+
+    const serverNowRes = await client.query<{ now_ts: Date }>('SELECT now() AS now_ts');
+    const serverNowIso = (serverNowRes.rows[0]?.now_ts ?? new Date()).toISOString();
+    const prevDeviceIso =
+      assignment.last_event_device_ts instanceof Date
+        ? assignment.last_event_device_ts.toISOString()
+        : typeof assignment.last_event_device_ts === 'string'
+          ? new Date(assignment.last_event_device_ts).toISOString()
+          : null;
+
+    const resolution = resolveOfflineBoardingState({
+      incomingIdempotencyKey: input.idempotency_key,
+      incomingAction: input.event_type,
+      incomingDeviceTs: input.device_ts,
+      serverTs: serverNowIso,
+      currentStatus: assignment.status,
+      currentLastDeviceTs: prevDeviceIso,
+      currentLastIdempotencyKey: assignment.last_idem_key,
+    });
+
+    const hasCoords = input.location !== undefined;
+    const insertRes = await client.query<{ id: string; server_ts: Date }>(
+      `INSERT INTO boarding_events (
+         school_id, trip_id, bus_id, student_id, stop_id, actor_user_id,
+         idempotency_key, action, verification_method, verified, override_flag,
+         override_reason, location, device_ts, server_ts,
+         exception_code, exception_notes, superseded_by_newer, clock_skew_clamped
+       ) VALUES (
+         $1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid,
+         $7::varchar, $8::varchar, $9::varchar, $10::boolean, $11::boolean,
+         $12::text,
+         CASE WHEN $13::boolean THEN ST_SetSRID(ST_MakePoint($14::double precision, $15::double precision), 4326)::geography ELSE NULL END,
+         $16::timestamptz, $17::timestamptz,
+         $18::varchar, $19::text, $20::boolean, $21::boolean
+       )
+       RETURNING id, server_ts`,
+      [
+        actor.school_id,
+        input.trip_id,
+        trip.bus_id,
+        input.student_id,
+        input.stop_id ?? null,
+        actor.sub,
+        input.idempotency_key,
+        input.event_type,
+        input.verification_method,
+        input.verified,
+        input.override_flag,
+        input.override_reason ?? null,
+        hasCoords,
+        input.location?.lng ?? 0,
+        input.location?.lat ?? 0,
+        resolution.effectiveDeviceTs,
+        serverNowIso,
+        input.exception_code ?? null,
+        input.exception_notes ?? null,
+        resolution.supersededByNewerEvent,
+        resolution.clockSkewClamped,
+      ],
+    );
+
+    const inserted = insertRes.rows[0];
+    if (!inserted) {
+      throw new NotFoundError('BoardingEvent', input.idempotency_key);
+    }
+
+    if (resolution.appliedToCurrentState) {
+      await client.query(
+        `UPDATE trip_student_assignments
+         SET
+           status = $4::varchar,
+           last_event_device_ts = $5::timestamptz,
+           last_boarding_event_id = $6::uuid
+         WHERE school_id = $1::uuid AND trip_id = $2::uuid AND student_id = $3::uuid`,
+        [
+          actor.school_id,
+          input.trip_id,
+          input.student_id,
+          resolution.effectiveStudentStatus,
+          resolution.effectiveDeviceTs,
+          inserted.id,
+        ],
+      );
+    }
+
+    const auditAction = resolution.supersededByNewerEvent
+      ? 'BOARDING_OFFLINE_OUT_OF_ORDER_RECONCILED'
+      : input.event_type === 'EXCEPTION'
+        ? 'BOARDING_EXCEPTION_RECORDED'
+        : input.override_flag
+          ? 'BOARDING_OVERRIDE_RECORDED'
+          : 'BOARDING_EVENT_RECORDED';
+
+    await appendAuditLog(client, {
+      schoolId: actor.school_id,
+      actorUserId: actor.sub,
+      actorRole: 'ATTENDANT',
+      action: auditAction,
+      resourceType: 'boarding_event',
+      resourceId: inserted.id,
+      metadata: {
+        tripId: input.trip_id,
+        studentId: input.student_id,
+        eventType: input.event_type,
+        effectiveStatus: resolution.effectiveStudentStatus,
+        appliedToCurrentState: resolution.appliedToCurrentState,
+        supersededByNewerEvent: resolution.supersededByNewerEvent,
+        clockSkewClamped: resolution.clockSkewClamped,
+        deviceTs: resolution.effectiveDeviceTs,
+        serverTs: inserted.server_ts.toISOString(),
+        ...(input.exception_code ? { exceptionCode: input.exception_code } : {}),
+      },
+    });
+
+    return BoardingConfirmationReceiptSchema.parse({
+      boarding_event_id: inserted.id,
+      idempotency_key: input.idempotency_key,
+      trip_id: input.trip_id,
+      student_id: input.student_id,
+      event_type: input.event_type,
+      effective_student_status: resolution.effectiveStudentStatus,
+      applied_to_current_state: resolution.appliedToCurrentState,
+      superseded_by_newer_event: resolution.supersededByNewerEvent,
+      clock_skew_clamped: resolution.clockSkewClamped,
+      device_ts: resolution.effectiveDeviceTs,
+      server_ts: inserted.server_ts.toISOString(),
+      deduplicated: false,
+    });
+  }
+
+  public async confirmOfflineBoardingEvent(
+    actor: AccessTokenClaims & { school_id: string },
+    input: OfflineBoardingConfirmation,
+  ): Promise<BoardingConfirmationReceipt> {
+    return withTenantContext(
+      this.pool,
+      { schoolId: actor.school_id, role: 'ATTENDANT', userId: actor.sub },
+      async (client) => this.confirmSingleOfflineEventInTx(client, actor, input),
+    );
+  }
+
+  public async syncOfflineBoardingBatch(
+    actor: AccessTokenClaims & { school_id: string },
+    events: readonly OfflineBoardingConfirmation[],
+  ): Promise<OfflineBoardingBatchResponse> {
+    return withTenantContext(
+      this.pool,
+      { schoolId: actor.school_id, role: 'ATTENDANT', userId: actor.sub },
+      async (client) => {
+        const results: BoardingConfirmationReceipt[] = [];
+        let deduplicatedCount = 0;
+        let supersededCount = 0;
+
+        for (const ev of events) {
+          const receipt = await this.confirmSingleOfflineEventInTx(client, actor, ev);
+          results.push(receipt);
+          if (receipt.deduplicated) deduplicatedCount += 1;
+          if (!receipt.deduplicated && receipt.superseded_by_newer_event) supersededCount += 1;
+        }
+
+        const serverTs = new Date().toISOString();
+        return OfflineBoardingBatchResponseSchema.parse({
+          synced_count: results.length - deduplicatedCount,
+          deduplicated_count: deduplicatedCount,
+          superseded_count: supersededCount,
+          server_ts: serverTs,
+          results,
+        });
+      },
+    );
+  }
+
+  public async resolveConsentedParentStudentsForTrip(params: {
+    readonly schoolId: string;
+    readonly guardianUserId: string;
+    readonly tripId: string;
+  }): Promise<readonly ParentStudentLiveScope[]> {
+    return withTenantContext(
+      this.pool,
+      { schoolId: params.schoolId, role: 'PARENT', userId: params.guardianUserId },
+      async (client) => {
+        const res = await client.query<{
+          student_id: string;
+          display_name: string;
+          status: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'EXCEPTION' | 'CANCELLED';
+          stop_name: string | null;
+        }>(
+          `SELECT
+             s.id AS student_id,
+             s.display_name,
+             tsa.status,
+             rs.name AS stop_name
+           FROM guardian_student_links gsl
+           JOIN students s
+             ON s.school_id = gsl.school_id AND s.id = gsl.student_id
+           JOIN trip_student_assignments tsa
+             ON tsa.school_id = gsl.school_id AND tsa.student_id = gsl.student_id
+           LEFT JOIN route_stops rs
+             ON rs.school_id = tsa.school_id AND rs.id = COALESCE(tsa.pickup_stop_id, tsa.dropoff_stop_id)
+           WHERE gsl.school_id = $1::uuid
+             AND gsl.guardian_user_id = $2::uuid
+             AND gsl.consent_status = 'GRANTED'
+             AND tsa.trip_id = $3::uuid
+             AND tsa.status <> 'CANCELLED'
+             AND s.is_active = true`,
+          [params.schoolId, params.guardianUserId, params.tripId],
+        );
+
+        return res.rows.map((r) => ({
+          studentId: r.student_id,
+          studentDisplayName: r.display_name,
+          boardingStatus: r.status === 'CANCELLED' ? 'ASSIGNED' : r.status,
+          assignedStopName: r.stop_name,
+        }));
+      },
+    );
+  }
+
+  public async isAttendantAssignedToTrip(params: {
+    readonly schoolId: string;
+    readonly attendantUserId: string;
+    readonly tripId: string;
+  }): Promise<boolean> {
+    return withTenantContext(
+      this.pool,
+      { schoolId: params.schoolId, role: 'ATTENDANT', userId: params.attendantUserId },
+      async (client) => {
+        const res = await client.query<{ id: string }>(
+          `SELECT id
+           FROM trips
+           WHERE school_id = $1::uuid
+             AND id = $2::uuid
+             AND attendant_user_id = $3::uuid
+             AND status IN ('SCHEDULED', 'IN_PROGRESS')`,
+          [params.schoolId, params.tripId, params.attendantUserId],
+        );
+        return (res.rowCount ?? 0) > 0;
       },
     );
   }

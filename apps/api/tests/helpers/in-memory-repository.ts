@@ -12,10 +12,17 @@ import {
   verifyPassword,
 } from '@repo/auth';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@repo/errors';
+import { type ParentStudentLiveScope, resolveOfflineBoardingState } from '@repo/notifications';
 import {
   type AccessTokenClaims,
+  type BoardingConfirmationReceipt,
+  BoardingConfirmationReceiptSchema,
   type ConsentStatus,
   type DbUserRole,
+  type EffectiveStudentBoardingStatus,
+  type OfflineBoardingBatchResponse,
+  OfflineBoardingBatchResponseSchema,
+  type OfflineBoardingConfirmation,
   type PlatformHealthMetricsResponse,
   type RecordBoardingRequest,
   type RecordBoardingResponse,
@@ -64,6 +71,15 @@ export class InMemoryGatewayRepository implements GatewayRepository {
     { attendantUserId: string; schoolId: string; source: RawAttendantRosterSource }
   >();
   private readonly boardingByIdempotency = new Map<string, RecordBoardingResponse>();
+  private readonly offlineReceiptsByIdempotency = new Map<string, BoardingConfirmationReceipt>();
+  private readonly studentStateByTrip = new Map<
+    string,
+    {
+      status: EffectiveStudentBoardingStatus;
+      lastDeviceTs: string | null;
+      lastIdempotencyKey: string | null;
+    }
+  >();
 
   constructor(private readonly pepper: string) {}
 
@@ -306,6 +322,193 @@ export class InMemoryGatewayRepository implements GatewayRepository {
     });
 
     return response;
+  }
+
+  public async confirmOfflineBoardingEvent(
+    actor: AccessTokenClaims & { school_id: string },
+    input: OfflineBoardingConfirmation,
+  ): Promise<BoardingConfirmationReceipt> {
+    const item = this.attendantRosters.get(input.trip_id);
+    if (!item || item.schoolId !== actor.school_id || item.attendantUserId !== actor.sub) {
+      throw new ForbiddenError('Attendant is not assigned to this active or scheduled trip');
+    }
+
+    const studentEntry = item.source.students.find((s) => s.studentId === input.student_id);
+    if (!studentEntry) {
+      throw new NotFoundError('TripStudentAssignment', input.student_id);
+    }
+
+    const studentStateKey = `${actor.school_id}:${input.trip_id}:${input.student_id}`;
+    const currentState = this.studentStateByTrip.get(studentStateKey) ?? {
+      status: studentEntry.assignmentStatus,
+      lastDeviceTs: null,
+      lastIdempotencyKey: null,
+    };
+
+    const dedupKey = `${actor.school_id}:${input.idempotency_key}`;
+    const existing = this.offlineReceiptsByIdempotency.get(dedupKey);
+    if (existing) {
+      await this.recordSecurityAudit({
+        schoolId: actor.school_id,
+        actorUserId: actor.sub,
+        actorRole: 'ATTENDANT',
+        action: 'BOARDING_SYNC_DUPLICATE_REPLAY',
+        resourceType: 'boarding_event',
+        resourceId: existing.boarding_event_id,
+        metadata: {
+          tripId: input.trip_id,
+          studentId: input.student_id,
+          idempotencyKey: input.idempotency_key,
+        },
+      });
+      return BoardingConfirmationReceiptSchema.parse({
+        ...existing,
+        effective_student_status: currentState.status,
+        deduplicated: true,
+      });
+    }
+
+    const serverTs = new Date().toISOString();
+    const resolution = resolveOfflineBoardingState({
+      incomingIdempotencyKey: input.idempotency_key,
+      incomingAction: input.event_type,
+      incomingDeviceTs: input.device_ts,
+      serverTs,
+      currentStatus: currentState.status,
+      currentLastDeviceTs: currentState.lastDeviceTs,
+      currentLastIdempotencyKey: currentState.lastIdempotencyKey,
+    });
+
+    if (resolution.appliedToCurrentState) {
+      this.studentStateByTrip.set(studentStateKey, {
+        status: resolution.effectiveStudentStatus,
+        lastDeviceTs: resolution.effectiveDeviceTs,
+        lastIdempotencyKey: input.idempotency_key,
+      });
+
+      // Keep in-memory roster and parent trip views synchronized
+      const updatedStudents = item.source.students.map((s) =>
+        s.studentId === input.student_id
+          ? { ...s, assignmentStatus: resolution.effectiveStudentStatus }
+          : s,
+      );
+      this.attendantRosters.set(input.trip_id, {
+        ...item,
+        source: { ...item.source, students: updatedStudents },
+      });
+
+      for (const [guardianId, pRows] of this.parentTripsByGuardian.entries()) {
+        this.parentTripsByGuardian.set(
+          guardianId,
+          pRows.map((pr) =>
+            pr.tripId === input.trip_id &&
+            pr.studentId === input.student_id &&
+            resolution.effectiveStudentStatus !== 'CANCELLED'
+              ? { ...pr, boardingStatus: resolution.effectiveStudentStatus }
+              : pr,
+          ),
+        );
+      }
+    }
+
+    const receipt = BoardingConfirmationReceiptSchema.parse({
+      boarding_event_id: randomUUID(),
+      idempotency_key: input.idempotency_key,
+      trip_id: input.trip_id,
+      student_id: input.student_id,
+      event_type: input.event_type,
+      effective_student_status: resolution.effectiveStudentStatus,
+      applied_to_current_state: resolution.appliedToCurrentState,
+      superseded_by_newer_event: resolution.supersededByNewerEvent,
+      clock_skew_clamped: resolution.clockSkewClamped,
+      device_ts: resolution.effectiveDeviceTs,
+      server_ts: serverTs,
+      deduplicated: false,
+    });
+
+    this.offlineReceiptsByIdempotency.set(dedupKey, receipt);
+
+    const auditAction = resolution.supersededByNewerEvent
+      ? 'BOARDING_OFFLINE_OUT_OF_ORDER_RECONCILED'
+      : input.event_type === 'EXCEPTION'
+        ? 'BOARDING_EXCEPTION_RECORDED'
+        : input.override_flag
+          ? 'BOARDING_OVERRIDE_RECORDED'
+          : 'BOARDING_EVENT_RECORDED';
+
+    await this.recordSecurityAudit({
+      schoolId: actor.school_id,
+      actorUserId: actor.sub,
+      actorRole: 'ATTENDANT',
+      action: auditAction,
+      resourceType: 'boarding_event',
+      resourceId: receipt.boarding_event_id,
+      metadata: {
+        tripId: input.trip_id,
+        studentId: input.student_id,
+        eventType: input.event_type,
+        appliedToCurrentState: resolution.appliedToCurrentState,
+        supersededByNewerEvent: resolution.supersededByNewerEvent,
+      },
+    });
+
+    return receipt;
+  }
+
+  public async syncOfflineBoardingBatch(
+    actor: AccessTokenClaims & { school_id: string },
+    events: readonly OfflineBoardingConfirmation[],
+  ): Promise<OfflineBoardingBatchResponse> {
+    const results: BoardingConfirmationReceipt[] = [];
+    let deduplicatedCount = 0;
+    let supersededCount = 0;
+
+    for (const ev of events) {
+      const r = await this.confirmOfflineBoardingEvent(actor, ev);
+      results.push(r);
+      if (r.deduplicated) deduplicatedCount += 1;
+      if (!r.deduplicated && r.superseded_by_newer_event) supersededCount += 1;
+    }
+
+    return OfflineBoardingBatchResponseSchema.parse({
+      synced_count: results.length - deduplicatedCount,
+      deduplicated_count: deduplicatedCount,
+      superseded_count: supersededCount,
+      server_ts: new Date().toISOString(),
+      results,
+    });
+  }
+
+  public async resolveConsentedParentStudentsForTrip(params: {
+    readonly schoolId: string;
+    readonly guardianUserId: string;
+    readonly tripId: string;
+  }): Promise<readonly ParentStudentLiveScope[]> {
+    const consentedIds = new Set(
+      this.getConsentedStudentsForGuardian(params.schoolId, params.guardianUserId),
+    );
+    const parentRows = this.parentTripsByGuardian.get(params.guardianUserId) ?? [];
+    return parentRows
+      .filter((r) => r.tripId === params.tripId && consentedIds.has(r.studentId))
+      .map((r) => ({
+        studentId: r.studentId,
+        studentDisplayName: r.studentDisplayName,
+        boardingStatus: r.boardingStatus,
+        assignedStopName: r.stopName,
+      }));
+  }
+
+  public async isAttendantAssignedToTrip(params: {
+    readonly schoolId: string;
+    readonly attendantUserId: string;
+    readonly tripId: string;
+  }): Promise<boolean> {
+    const roster = this.attendantRosters.get(params.tripId);
+    return Boolean(
+      roster &&
+      roster.schoolId === params.schoolId &&
+      roster.attendantUserId === params.attendantUserId,
+    );
   }
 
   public async getSchoolAdminFleet(

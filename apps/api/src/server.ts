@@ -1,8 +1,10 @@
 import { loadConfig } from '@repo/config';
 import { closeDatabasePool, createDatabasePool } from '@repo/db';
 import { createLogger } from '@repo/logger';
+import { PostgresNotificationRepository } from '@repo/notifications';
+import type { NotificationStreamEvent } from '@repo/types';
 import { Redis } from 'ioredis';
-import { createApiServer } from './app.js';
+import { type ApiServerBundle, createApiServer } from './app.js';
 import { RedisRateLimitStore } from './plugins/rate-limit.js';
 import {
   PostgresGatewayRepository,
@@ -33,18 +35,53 @@ async function start(): Promise<void> {
   );
   const rateLimitStore = new RedisRateLimitStore(redis, `${config.redis.keyPrefix}rl:`);
   const repository = new PostgresGatewayRepository(pool, config.security.apiKeyPepper);
+  const notificationRepository = new PostgresNotificationRepository(pool);
+  const notificationStreamKey = `${config.redis.keyPrefix}${config.journey.notificationStreamKey}`;
 
-  const { app } = createApiServer({
+  const bundleBox: { current: ApiServerBundle | null } = { current: null };
+
+  const onBoardingNotificationEvent = async (event: NotificationStreamEvent): Promise<void> => {
+    if (bundleBox.current) {
+      await bundleBox.current.wsHub.broadcastDomainEvent(event);
+    }
+    await redis.call(
+      'XADD',
+      notificationStreamKey,
+      'MAXLEN',
+      '~',
+      '100000',
+      '*',
+      'eventId',
+      event.eventId,
+      'idempotencyKey',
+      event.idempotencyKey,
+      'eventType',
+      event.eventType,
+      'schoolId',
+      event.schoolId,
+      'tripId',
+      event.tripId,
+      'occurredAt',
+      event.occurredAt,
+      'payload',
+      JSON.stringify(event),
+    );
+  };
+
+  const bundle = createApiServer({
     config,
     logger,
     repository,
     tokenStore,
     rateLimitStore,
+    notificationRepository,
+    onBoardingNotificationEvent,
   });
+  bundleBox.current = bundle;
 
   const shutdown = async (signal: string) => {
     logger.info({ signal }, 'Shutting down Fastify API Gateway');
-    await app.close().catch(() => undefined);
+    await bundle.app.close().catch(() => undefined);
     redis.disconnect();
     await closeDatabasePool(pool).catch(() => undefined);
     process.exit(0);
@@ -54,7 +91,7 @@ async function start(): Promise<void> {
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
   try {
-    const address = await app.listen({ host: config.app.host, port: config.app.port });
+    const address = await bundle.app.listen({ host: config.app.host, port: config.app.port });
     logger.info({ address, env: config.app.env }, 'Safari API Gateway listening');
   } catch (error) {
     logger.fatal({ err: error }, 'Failed to start Safari API Gateway');

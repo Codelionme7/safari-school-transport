@@ -5,10 +5,14 @@ import type {
   RawParentTripRecord,
   RefreshTokenRecord,
 } from '@repo/auth';
+import type { LiveTripAccessResolver } from '@repo/notifications';
 import type {
   AccessTokenClaims,
+  BoardingConfirmationReceipt,
   ConsentStatus,
   DbUserRole,
+  OfflineBoardingBatchResponse,
+  OfflineBoardingConfirmation,
   PlatformHealthMetricsResponse,
   RecordBoardingRequest,
   RecordBoardingResponse,
@@ -23,7 +27,7 @@ export interface PasswordLoginInput {
   readonly schoolSlug?: string;
 }
 
-export interface GatewayRepository {
+export interface GatewayRepository extends LiveTripAccessResolver {
   authenticateWithPassword(input: PasswordLoginInput): Promise<AuthPrincipalScopes>;
   resolvePrincipalScopes(
     userId: string,
@@ -57,6 +61,16 @@ export interface GatewayRepository {
     tripId: string,
     input: RecordBoardingRequest,
   ): Promise<RecordBoardingResponse>;
+
+  // Step 6 offline-first attendant boarding confirmation & batch queue sync
+  confirmOfflineBoardingEvent(
+    actor: AccessTokenClaims & { school_id: string },
+    input: OfflineBoardingConfirmation,
+  ): Promise<BoardingConfirmationReceipt>;
+  syncOfflineBoardingBatch(
+    actor: AccessTokenClaims & { school_id: string },
+    events: readonly OfflineBoardingConfirmation[],
+  ): Promise<OfflineBoardingBatchResponse>;
 
   getSchoolAdminFleet(
     actor: AccessTokenClaims & { school_id: string },

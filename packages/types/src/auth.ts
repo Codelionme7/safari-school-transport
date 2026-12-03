@@ -103,7 +103,7 @@ export const ParentChildTripViewSchema = z
       })
       .strict(),
     relativeEtaMinutes: z.number().int().min(0).max(240).nullable(),
-    boardingStatus: z.enum(['ASSIGNED', 'BOARDED', 'ALIGHTED', 'ABSENT']),
+    boardingStatus: z.enum(['ASSIGNED', 'BOARDED', 'ALIGHTED', 'ABSENT', 'EXCEPTION']),
     lastUpdatedAt: IsoTimestampSchema.nullable(),
   })
   .strict();
@@ -178,7 +178,14 @@ export const AttendantRosterStudentSchema = z
     gradeLevel: z.string().nullable(),
     pickupStopId: UuidSchema.nullable(),
     dropoffStopId: UuidSchema.nullable(),
-    assignmentStatus: z.enum(['ASSIGNED', 'BOARDED', 'ALIGHTED', 'ABSENT', 'CANCELLED']),
+    assignmentStatus: z.enum([
+      'ASSIGNED',
+      'BOARDED',
+      'ALIGHTED',
+      'ABSENT',
+      'EXCEPTION',
+      'CANCELLED',
+    ]),
   })
   .strict();
 export type AttendantRosterStudent = z.infer<typeof AttendantRosterStudentSchema>;
@@ -209,7 +216,7 @@ export const RecordBoardingRequestSchema = z
     studentId: UuidSchema,
     stopId: UuidSchema.optional(),
     idempotencyKey: z.string().trim().min(6).max(128),
-    action: z.enum(['BOARDED', 'ALIGHTED', 'ABSENT', 'NO_SHOW']),
+    action: z.enum(['BOARDED', 'ALIGHTED', 'ABSENT', 'NO_SHOW', 'EXCEPTION']),
     verificationMethod: z.enum(['RFID', 'NFC', 'QR', 'MANUAL_PIN']),
     verified: z.boolean().default(true),
     overrideFlag: z.boolean().default(false),
@@ -240,7 +247,7 @@ export const RecordBoardingResponseSchema = z
     boardingEventId: UuidSchema,
     tripId: UuidSchema,
     studentId: UuidSchema,
-    action: z.enum(['BOARDED', 'ALIGHTED', 'ABSENT', 'NO_SHOW']),
+    action: z.enum(['BOARDED', 'ALIGHTED', 'ABSENT', 'NO_SHOW', 'EXCEPTION']),
     verified: z.boolean(),
     overrideFlag: z.boolean(),
     serverTs: IsoTimestampSchema,

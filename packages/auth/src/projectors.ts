@@ -60,7 +60,7 @@ export interface RawParentTripRecord {
   readonly stopScheduledOffsetMinutes: number;
   readonly distanceToStopMeters: number | null;
   readonly latestSpeedKmh: number | null;
-  readonly boardingStatus: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT';
+  readonly boardingStatus: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'EXCEPTION';
   readonly lastTelemetryAt: Date | string | null;
   // Optional sensitive fields that might exist on joined DB rows — MUST NEVER be projected
   readonly [extraKey: string]: unknown;
@@ -196,7 +196,8 @@ export interface RawAttendantRosterSource {
     readonly gradeLevel: string | null;
     readonly pickupStopId: string | null;
     readonly dropoffStopId: string | null;
-    readonly assignmentStatus: 'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'CANCELLED';
+    readonly assignmentStatus:
+      'ASSIGNED' | 'BOARDED' | 'ALIGHTED' | 'ABSENT' | 'EXCEPTION' | 'CANCELLED';
     readonly [extraKey: string]: unknown;
   }>;
   readonly [extraKey: string]: unknown;

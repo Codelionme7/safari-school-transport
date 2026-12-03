@@ -29,6 +29,7 @@
     "@repo/db": "workspace:*",
     "@repo/errors": "workspace:*",
     "@repo/logger": "workspace:*",
+    "@repo/notifications": "workspace:*",
     "@repo/types": "workspace:*",
     "fastify": "^5.2.0",
     "ioredis": "^5.4.2",

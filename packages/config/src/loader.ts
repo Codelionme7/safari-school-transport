@@ -172,6 +172,17 @@ function toAppConfig(raw: RawEnv): AppConfig {
       notificationStreamKey: raw.JOURNEY_NOTIFICATION_STREAM_KEY,
       workerConsumerGroup: raw.JOURNEY_WORKER_CONSUMER_GROUP,
     },
+    notifications: {
+      consumerGroup: raw.NOTIFICATION_CONSUMER_GROUP,
+      dlqStreamKey: raw.NOTIFICATION_DLQ_STREAM_KEY,
+      pushAckTimeoutMs: raw.NOTIFICATION_PUSH_ACK_TIMEOUT_MS,
+      dedupTtlSeconds: raw.NOTIFICATION_DEDUP_TTL_SECONDS,
+      rateLimitMaxPerWindow: raw.NOTIFICATION_RATE_LIMIT_MAX_PER_WINDOW,
+      rateLimitWindowSeconds: raw.NOTIFICATION_RATE_LIMIT_WINDOW_SECONDS,
+      defaultQuietStart: raw.NOTIFICATION_DEFAULT_QUIET_START,
+      defaultQuietEnd: raw.NOTIFICATION_DEFAULT_QUIET_END,
+      boardingMaxFutureSkewSeconds: raw.BOARDING_MAX_FUTURE_SKEW_SECONDS,
+    },
   });
 }
 
@@ -287,5 +298,6 @@ export function getRedactedConfigSnapshot(config: AppConfig): Record<string, unk
     healthcheck: config.healthcheck,
     api: config.api,
     journey: config.journey,
+    notifications: config.notifications,
   };
 }

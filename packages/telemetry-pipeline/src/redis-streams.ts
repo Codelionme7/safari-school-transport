@@ -795,6 +795,7 @@ export class TelemetryStreamConsumerWorker {
 }
 
 export interface ManagedRedisStreamConnection {
+  readonly client: Redis;
   readonly driver: IoredisStreamDriver;
   ping(): Promise<string>;
   deleteKeys(...keys: string[]): Promise<void>;
@@ -819,6 +820,7 @@ export function createRedisStreamConnection(options: {
   });
 
   return {
+    client,
     driver: new IoredisStreamDriver(client),
     async ping(): Promise<string> {
       await client.connect();

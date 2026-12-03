@@ -1,6 +1,12 @@
 import { AuthSessionService, JwtTokenService, type TokenSessionStore } from '@repo/auth';
 import type { AppConfig } from '@repo/config';
 import type { AppLogger } from '@repo/logger';
+import {
+  type NotificationDispatcher,
+  type NotificationRepository,
+  ScopedLiveTripWebSocketHub,
+} from '@repo/notifications';
+import type { NotificationStreamEvent } from '@repo/types';
 import { fastify, type FastifyInstance } from 'fastify';
 import { registerCors } from './plugins/cors.js';
 import { registerErrorHandlers } from './plugins/error-handler.js';
@@ -25,17 +31,22 @@ export interface CreateApiServerDependencies {
   readonly repository: GatewayRepository;
   readonly tokenStore: TokenSessionStore;
   readonly rateLimitStore?: RateLimitStore;
+  readonly notificationRepository?: NotificationRepository;
+  readonly notificationDispatcher?: NotificationDispatcher;
+  readonly onBoardingNotificationEvent?: (event: NotificationStreamEvent) => Promise<void>;
 }
 
 export interface ApiServerBundle {
   readonly app: FastifyInstance;
   readonly sessionService: AuthSessionService;
   readonly jwtService: JwtTokenService;
+  readonly wsHub: ScopedLiveTripWebSocketHub;
 }
 
 /**
  * Builds a configured Fastify v5 API Gateway with OAuth2/JWT auth, RBAC,
- * privacy-scoped DTO projections, rate limiting, security headers, CORS, and standardized errors.
+ * privacy-scoped DTO projections, authenticated WebSockets, rate limiting,
+ * security headers, CORS, and standardized errors.
  */
 export function createApiServer(deps: CreateApiServerDependencies): ApiServerBundle {
   const app = fastify({
@@ -63,6 +74,47 @@ export function createApiServer(deps: CreateApiServerDependencies): ApiServerBun
     onReuseDetected: (record) => deps.repository.handleRefreshReuseDetected(record),
   });
 
+  const wsHub = new ScopedLiveTripWebSocketHub({
+    sessionService,
+    accessResolver: deps.notificationRepository ?? deps.repository,
+    logger: deps.logger,
+    onPushAck: async ({ schoolId, guardianUserId, deliveryId }) => {
+      if (deps.notificationDispatcher) {
+        return deps.notificationDispatcher.acknowledgePushDelivery({
+          schoolId,
+          guardianUserId,
+          deliveryId,
+        });
+      }
+      if (deps.notificationRepository) {
+        return deps.notificationRepository.acknowledgePushDelivery({
+          schoolId,
+          guardianUserId,
+          deliveryId,
+          ackedAtIso: new Date().toISOString(),
+        });
+      }
+      return false;
+    },
+  });
+
+  wsHub.attachToServer(app.server, '/ws/v1/trips/live');
+  app.addHook('onClose', async () => {
+    wsHub.closeAll();
+  });
+
+  const handleBoardingNotification = async (event: NotificationStreamEvent): Promise<void> => {
+    if (deps.onBoardingNotificationEvent) {
+      await deps.onBoardingNotificationEvent(event);
+      return;
+    }
+    if (deps.notificationDispatcher) {
+      await deps.notificationDispatcher.dispatchEvent(event);
+      return;
+    }
+    await wsHub.broadcastDomainEvent(event);
+  };
+
   const rateLimitStore = deps.rateLimitStore ?? new InMemoryRateLimitStore();
 
   registerRequestContext(app, deps.logger);
@@ -83,14 +135,24 @@ export function createApiServer(deps: CreateApiServerDependencies): ApiServerBun
     rateLimitStore,
     authRateLimitMaxPerMinute: deps.config.api.authRateLimitMaxPerMinute,
   });
-  registerParentRoutes(app, { sessionService, repository: deps.repository });
+  registerParentRoutes(app, {
+    sessionService,
+    repository: deps.repository,
+    notificationRepository: deps.notificationRepository,
+    notificationDispatcher: deps.notificationDispatcher,
+  });
   registerDriverRoutes(app, { sessionService, repository: deps.repository });
-  registerAttendantRoutes(app, { sessionService, repository: deps.repository });
+  registerAttendantRoutes(app, {
+    sessionService,
+    repository: deps.repository,
+    onBoardingNotificationEvent: handleBoardingNotification,
+  });
   registerAdminRoutes(app, { sessionService, repository: deps.repository });
 
   return {
     app,
     sessionService,
     jwtService,
+    wsHub,
   };
 }

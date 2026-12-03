@@ -17,7 +17,7 @@ export type LogLevel = z.infer<typeof LogLevelSchema>;
 export const SmsProviderSchema = z.enum(['twilio', 'africas_talking', 'mock']);
 export type SmsProvider = z.infer<typeof SmsProviderSchema>;
 
-export const PushProviderSchema = z.enum(['fcm', 'expo', 'mock']);
+export const PushProviderSchema = z.enum(['fcm', 'apns', 'expo', 'mock']);
 export type PushProvider = z.infer<typeof PushProviderSchema>;
 
 const booleanEnvSchema = (defaultValue: boolean) =>
@@ -226,6 +226,32 @@ export const RawEnvSchema = z
       .min(1)
       .max(64)
       .default('journey-engine-workers'),
+
+    // Step 6 Attendant Boarding Offline Sync & Notification Dispatcher settings
+    NOTIFICATION_CONSUMER_GROUP: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .default('notification-dispatchers'),
+    NOTIFICATION_DLQ_STREAM_KEY: z.string().trim().min(1).max(128).default('notifications:dlq'),
+    NOTIFICATION_PUSH_ACK_TIMEOUT_MS: intEnvSchema({ min: 50, max: 300000, defaultValue: 15000 }),
+    NOTIFICATION_DEDUP_TTL_SECONDS: intEnvSchema({ min: 10, max: 604800, defaultValue: 3600 }),
+    NOTIFICATION_RATE_LIMIT_MAX_PER_WINDOW: intEnvSchema({ min: 1, max: 500, defaultValue: 5 }),
+    NOTIFICATION_RATE_LIMIT_WINDOW_SECONDS: intEnvSchema({
+      min: 10,
+      max: 86400,
+      defaultValue: 300,
+    }),
+    NOTIFICATION_DEFAULT_QUIET_START: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .default('21:00'),
+    NOTIFICATION_DEFAULT_QUIET_END: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+      .default('06:00'),
+    BOARDING_MAX_FUTURE_SKEW_SECONDS: intEnvSchema({ min: 10, max: 3600, defaultValue: 300 }),
   })
   .superRefine((env, ctx) => {
     if (env.DATABASE_POOL_MAX < env.DATABASE_POOL_MIN) {
@@ -381,5 +407,16 @@ export interface AppConfig {
     readonly gpsLossTimeoutSeconds: number;
     readonly notificationStreamKey: string;
     readonly workerConsumerGroup: string;
+  };
+  readonly notifications: {
+    readonly consumerGroup: string;
+    readonly dlqStreamKey: string;
+    readonly pushAckTimeoutMs: number;
+    readonly dedupTtlSeconds: number;
+    readonly rateLimitMaxPerWindow: number;
+    readonly rateLimitWindowSeconds: number;
+    readonly defaultQuietStart: string;
+    readonly defaultQuietEnd: string;
+    readonly boardingMaxFutureSkewSeconds: number;
   };
 }

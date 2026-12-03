@@ -11,7 +11,9 @@ import {
   JourneyDomainEventSchema,
   JourneyStateSchema,
   NormalizedTelemetryRecordSchema,
+  OfflineBoardingConfirmationSchema,
   ParentChildTripViewSchema,
+  ParentWebSocketFrameSchema,
   PlatformHealthMetricsResponseSchema,
   SafetyAlertSchema,
   TelemetryBatchSchema,
@@ -308,5 +310,33 @@ describe('@repo/types safety, boarding, and health contracts', () => {
         etaMinutes: 4,
       }).success,
     ).toBe(true);
+
+    expect(
+      OfflineBoardingConfirmationSchema.safeParse({
+        idempotency_key: 'offline-att-001',
+        trip_id: TRIP_ID,
+        student_id: STUDENT_ID,
+        event_type: 'EXCEPTION',
+        device_ts: '2026-01-15T07:34:00.000Z',
+        exception_code: 'WRONG_STOP_ATTEMPT',
+        exception_notes: 'Student tried alighting one stop early',
+      }).success,
+    ).toBe(true);
+
+    expect(
+      ParentWebSocketFrameSchema.safeParse({
+        type: 'PARENT_TRIP_UPDATE',
+        eventType: 'BUS_APPROACHING',
+        tripId: TRIP_ID,
+        studentId: STUDENT_ID,
+        studentDisplayName: 'Child A',
+        tripStatus: 'IN_PROGRESS',
+        boardingStatus: 'BOARDED',
+        stopName: 'Westlands Stage',
+        relativeEtaMinutes: 3,
+        occurredAt: '2026-01-15T07:34:00.000Z',
+        lat: -1.2921,
+      }).success,
+    ).toBe(false);
   });
 });

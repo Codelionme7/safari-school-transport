@@ -126,7 +126,7 @@ describe('@repo/telemetry-generator', () => {
       schoolCount: 3,
       minIntervalMs: 25,
       maxIntervalMs: 45,
-      durationMs: 140,
+      durationMs: 240,
       encryptRatio: 0.5,
       selfContained: true,
       logger: createNullLogger(),

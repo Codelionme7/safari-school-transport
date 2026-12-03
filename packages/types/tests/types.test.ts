@@ -8,6 +8,8 @@ import {
   EncryptedTrackerEnvelopeSchema,
   GeoJsonPolygonSchema,
   HealthCheckResponseSchema,
+  JourneyDomainEventSchema,
+  JourneyStateSchema,
   NormalizedTelemetryRecordSchema,
   ParentChildTripViewSchema,
   PlatformHealthMetricsResponseSchema,
@@ -282,6 +284,28 @@ describe('@repo/types safety, boarding, and health contracts', () => {
         failureReason: 'Poison payload rejected by downstream handler',
         failedAt: '2026-01-15T07:32:00.000Z',
         rawFields: { payload: '{}' },
+      }).success,
+    ).toBe(true);
+
+    expect(JourneyStateSchema.options).toContain('BOARDING_WINDOW');
+    expect(JourneyStateSchema.options).toContain('EXCEPTION_DEVIATION');
+    expect(JourneyStateSchema.options).toContain('EXCEPTION_GPS_LOSS');
+
+    expect(
+      JourneyDomainEventSchema.safeParse({
+        eventId: EVENT_ID,
+        idempotencyKey: `trip:${TRIP_ID}:stop:${EVENT_ID}:bus_approaching`,
+        eventType: 'BUS_APPROACHING',
+        schoolId: SCHOOL_ID,
+        tripId: TRIP_ID,
+        routeId: TENANT_ID,
+        busId: BUS_ID,
+        stopId: EVENT_ID,
+        stopName: 'Westlands Stage',
+        previousState: 'EN_ROUTE_PICKUP',
+        currentState: 'APPROACHING_STOP',
+        occurredAt: '2026-01-15T07:33:00.000Z',
+        etaMinutes: 4,
       }).success,
     ).toBe(true);
   });

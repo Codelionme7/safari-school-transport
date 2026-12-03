@@ -166,6 +166,29 @@ export class ConflictError extends AppError {
   }
 }
 
+export class InvalidStateTransitionError extends AppError {
+  public readonly fromState: string;
+  public readonly toState: string;
+
+  constructor(fromState: string, toState: string, reason?: string, options?: ErrorContextOptions) {
+    const suffix = reason ? `: ${reason}` : '';
+    super({
+      code: ErrorCode.INVALID_STATE_TRANSITION,
+      message: `Invalid state transition from "${fromState}" to "${toState}"${suffix}`,
+      httpStatus: 409,
+      isOperational: true,
+      ...options,
+      details: {
+        fromState,
+        toState,
+        ...(options?.details ?? {}),
+      },
+    });
+    this.fromState = fromState;
+    this.toState = toState;
+  }
+}
+
 export class RateLimitError extends AppError {
   public readonly retryAfterSeconds?: number;
 

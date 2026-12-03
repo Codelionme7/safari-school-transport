@@ -2,13 +2,14 @@
 
 Multi-tenant school bus safety, student boarding verification, and real-time GPS telemetry backend built as a TypeScript / Node.js monorepo (`pnpm` workspaces + Turborepo).
 
-## Architecture (Steps 1–4: Foundation, PostGIS RLS DB, Fastify API Gateway & Edge Telemetry Ingestion)
+## Architecture (Steps 1–5: Foundation, PostGIS RLS DB, API Gateway, Telemetry Ingestion & Journey Engine)
 
 ```text
 .
 ├── apps/
 │   ├── api/                    # @repo/api                 — Fastify v5 OAuth2/JWT, RBAC & privacy-scoped API Gateway
-│   └── telemetry-ingestion/    # @repo/telemetry-ingestion — MQTT + TCP/TLS edge tracker ingestion & backpressure service
+│   ├── telemetry-ingestion/    # @repo/telemetry-ingestion — MQTT + TCP/TLS edge tracker ingestion & backpressure service
+│   └── journey-worker/         # @repo/journey-worker      — Stream consumer, PostGIS journey worker & GPS watchdog
 ├── packages/
 │   ├── types/                  # @repo/types               — Shared Zod schemas, strict DTOs & MQTT topic helpers
 │   ├── errors/                 # @repo/errors              — Typed domain errors, HTTP envelopes & guards
@@ -16,7 +17,8 @@ Multi-tenant school bus safety, student boarding verification, and real-time GPS
 │   ├── logger/                 # @repo/logger              — Structured JSON Pino logger + PII/secret redaction
 │   ├── db/                     # @repo/db                  — Postgres+PostGIS migrations, RLS wrappers & retention
 │   ├── auth/                   # @repo/auth                — OAuth2/JWT, refresh rotation & role DTO projectors
-│   └── telemetry-pipeline/     # @repo/telemetry-pipeline  — Tracker crypto, normalizer, bounded buffer & Redis Streams PEL/DLQ
+│   ├── telemetry-pipeline/     # @repo/telemetry-pipeline  — Tracker crypto, normalizer, bounded buffer & Redis Streams PEL/DLQ
+│   └── journey-engine/         # @repo/journey-engine      — Turf-compatible + PostGIS geospatial math, hysteresis & state machine
 ├── tools/
 │   ├── telemetry-generator/    # @repo/telemetry-generator — Synthetic fleet MQTT/dry-run simulator
 │   ├── healthcheck/            # @repo/healthcheck — Live & static Postgres/Redis/MQTT probes
@@ -139,6 +141,16 @@ Generate strictly validated synthetic bus telemetry (`synthetic: true`, zero rea
 | `@repo/api`                 | Fastify v5 REST API Gateway with RBAC middleware, OWASP security headers, CORS allowlist, Redis/in-memory rate limiting, `x-request-id` correlation, standardized `AppError` envelopes, and audit logging on sensitive reads/mutations.                               |
 | `@repo/telemetry-pipeline`  | Per-bus tracker token/HMAC & AES-256-GCM cryptography, coordinate/payload normalizer, `BoundedIngestionBuffer` backpressure queue, and Redis Streams `XREADGROUP` + `XACK` + PEL recovery (`XPENDING`/`XCLAIM`) + poison-message DLQ worker.                          |
 | `@repo/telemetry-ingestion` | Edge MQTT + persistent TCP/TLS NDJSON tracker ingestion service enforcing per-`bus_id` / per-`school_id` credential validation, socket pause/resume backpressure, and `/healthz` + `/metrics` probes.                                                                 |
+| `@repo/journey-engine`      | Turf-compatible spherical + PostGIS geospatial evaluators, stop geofence hysteresis (enter/exit bands + min dwell), consecutive-point corridor deviation detection, ETA/delay calculation, and deterministic Journey State Machine.                                   |
+| `@repo/journey-worker`      | Redis Streams consumer worker driving PostGIS journey evaluations, GPS signal-loss watchdogs, RLS `journey_domain_events` persistence, and idempotent notification stream publishing.                                                                                 |
+
+## Geospatial Engine & Journey State Machine Worker (Step 5)
+
+Start the Journey State Machine worker locally:
+
+```bash
+pnpm journey:worker:dev
+```
 
 ## Edge Telemetry Ingestion & Redis Streams Load Testing (Step 4)
 

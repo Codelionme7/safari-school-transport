@@ -205,6 +205,27 @@ export const RawEnvSchema = z
     JWT_REFRESH_TTL_DAYS: intEnvSchema({ min: 1, max: 90, defaultValue: 14 }),
     RATE_LIMIT_MAX_PER_MINUTE: intEnvSchema({ min: 10, max: 10000, defaultValue: 120 }),
     AUTH_RATE_LIMIT_MAX_PER_MINUTE: intEnvSchema({ min: 3, max: 500, defaultValue: 15 }),
+
+    // Step 5 Geospatial Engine & Journey State Machine settings
+    JOURNEY_CORRIDOR_BUFFER_METERS: z.coerce.number().finite().min(20).max(10000).default(250),
+    JOURNEY_DEVIATION_CONSECUTIVE_POINTS: intEnvSchema({ min: 1, max: 25, defaultValue: 3 }),
+    JOURNEY_APPROACHING_RADIUS_METERS: z.coerce.number().finite().min(80).max(5000).default(600),
+    JOURNEY_HYSTERESIS_EXIT_FACTOR: z.coerce.number().finite().min(1.05).max(3).default(1.35),
+    JOURNEY_STOP_MIN_DWELL_SECONDS: intEnvSchema({ min: 0, max: 600, defaultValue: 10 }),
+    JOURNEY_DELAY_THRESHOLD_MINUTES: intEnvSchema({ min: 1, max: 180, defaultValue: 10 }),
+    JOURNEY_GPS_LOSS_TIMEOUT_SECONDS: intEnvSchema({ min: 15, max: 3600, defaultValue: 90 }),
+    JOURNEY_NOTIFICATION_STREAM_KEY: z
+      .string()
+      .trim()
+      .min(1)
+      .max(128)
+      .default('notifications:domain-events'),
+    JOURNEY_WORKER_CONSUMER_GROUP: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .default('journey-engine-workers'),
   })
   .superRefine((env, ctx) => {
     if (env.DATABASE_POOL_MAX < env.DATABASE_POOL_MIN) {
@@ -349,5 +370,16 @@ export interface AppConfig {
     readonly jwtRefreshTtlDays: number;
     readonly rateLimitMaxPerMinute: number;
     readonly authRateLimitMaxPerMinute: number;
+  };
+  readonly journey: {
+    readonly corridorBufferMeters: number;
+    readonly deviationConsecutivePoints: number;
+    readonly approachingRadiusMeters: number;
+    readonly hysteresisExitFactor: number;
+    readonly stopMinDwellSeconds: number;
+    readonly delayThresholdMinutes: number;
+    readonly gpsLossTimeoutSeconds: number;
+    readonly notificationStreamKey: string;
+    readonly workerConsumerGroup: string;
   };
 }

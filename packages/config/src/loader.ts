@@ -161,6 +161,17 @@ function toAppConfig(raw: RawEnv): AppConfig {
       rateLimitMaxPerMinute: raw.RATE_LIMIT_MAX_PER_MINUTE,
       authRateLimitMaxPerMinute: raw.AUTH_RATE_LIMIT_MAX_PER_MINUTE,
     },
+    journey: {
+      corridorBufferMeters: raw.JOURNEY_CORRIDOR_BUFFER_METERS,
+      deviationConsecutivePoints: raw.JOURNEY_DEVIATION_CONSECUTIVE_POINTS,
+      approachingRadiusMeters: raw.JOURNEY_APPROACHING_RADIUS_METERS,
+      hysteresisExitFactor: raw.JOURNEY_HYSTERESIS_EXIT_FACTOR,
+      stopMinDwellSeconds: raw.JOURNEY_STOP_MIN_DWELL_SECONDS,
+      delayThresholdMinutes: raw.JOURNEY_DELAY_THRESHOLD_MINUTES,
+      gpsLossTimeoutSeconds: raw.JOURNEY_GPS_LOSS_TIMEOUT_SECONDS,
+      notificationStreamKey: raw.JOURNEY_NOTIFICATION_STREAM_KEY,
+      workerConsumerGroup: raw.JOURNEY_WORKER_CONSUMER_GROUP,
+    },
   });
 }
 
@@ -275,5 +286,6 @@ export function getRedactedConfigSnapshot(config: AppConfig): Record<string, unk
     telemetry: config.telemetry,
     healthcheck: config.healthcheck,
     api: config.api,
+    journey: config.journey,
   };
 }

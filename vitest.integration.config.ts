@@ -14,11 +14,13 @@ export default defineConfig({
         import.meta.dirname,
         'packages/telemetry-pipeline/src/index.ts',
       ),
+      '@repo/journey-engine': resolve(import.meta.dirname, 'packages/journey-engine/src/index.ts'),
       '@repo/api': resolve(import.meta.dirname, 'apps/api/src/index.ts'),
       '@repo/telemetry-ingestion': resolve(
         import.meta.dirname,
         'apps/telemetry-ingestion/src/index.ts',
       ),
+      '@repo/journey-worker': resolve(import.meta.dirname, 'apps/journey-worker/src/index.ts'),
       '@repo/telemetry-generator': resolve(
         import.meta.dirname,
         'tools/telemetry-generator/src/index.ts',
